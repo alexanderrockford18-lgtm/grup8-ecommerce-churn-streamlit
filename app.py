@@ -10,7 +10,7 @@ import sklearn
 import streamlit as st
 from insights import show_order_trend
 from workspace import (
-    MAX_BATCH_ROWS, NOTE_LIMIT, QUEUE_STATES, add_to_queue, batch_template, load_queue, prioritize_queue,
+    MAX_BATCH_ROWS, MAX_CSV_MB, NOTE_LIMIT, QUEUE_STATES, add_to_queue, batch_template, load_queue, prioritize_queue,
     queue_csv, score_batch, score_profiles,
 )
 
@@ -540,7 +540,7 @@ def show_batch(entries):
                            "text/csv", on_click="ignore", icon=":material/download:")
         upload = st.file_uploader("File profil", type="csv",
                                   help="Gunakan UTF-8 dan masukkan durasi dalam hari.",
-                                  on_change=clear_batch_results)
+                                  on_change=clear_batch_results, max_upload_size=MAX_CSV_MB)
         submit_col, example_col = st.columns(2)
         submitted = submit_col.button("Hitung skor batch", type="primary", disabled=upload is None)
         example = example_col.button("Coba dengan profil contoh",
@@ -615,7 +615,8 @@ def show_queue_backup(entries):
         st.caption("Unduh seluruh antrean untuk melanjutkan pekerjaan pada sesi berikutnya.")
         st.download_button("Unduh cadangan", queue_csv(entries), "cadangan-antrean.csv",
                            "text/csv", disabled=not entries, on_click="ignore")
-        backup = st.file_uploader("Unggah cadangan antrean", type="csv", key="queue_file")
+        backup = st.file_uploader("Unggah cadangan antrean", type="csv", key="queue_file",
+                                  max_upload_size=MAX_CSV_MB)
         replace = not entries or st.checkbox("Ganti antrean sesi ini dengan isi cadangan")
         if st.button("Pulihkan antrean", disabled=backup is None or not replace):
             try:

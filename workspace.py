@@ -18,6 +18,7 @@ INTEGER_FEATURES = {
 QUEUE_STATES = ("Baru", "Ditinjau", "Selesai")
 PRIORITIES = ("Tinggi", "Rutin")
 NOTE_LIMIT = 240
+MAX_CSV_MB = 8
 MAX_BATCH_ROWS = 2_000
 MAX_QUEUE_ROWS = 5_000
 MAX_QUEUE_ID = 999_999_999_999
@@ -27,8 +28,8 @@ QUEUE_COLUMNS = (
 
 
 def _read_csv(payload, required, optional, max_rows):
-    if len(payload) > 8_000_000:
-        raise ValueError("Ukuran file CSV maksimal 8 MB.")
+    if len(payload) > MAX_CSV_MB * 1024 * 1024:
+        raise ValueError(f"Ukuran file CSV maksimal {MAX_CSV_MB} MB.")
     try:
         content = payload.decode("utf-8-sig")
     except UnicodeDecodeError as error:
