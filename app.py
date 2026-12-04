@@ -1,4 +1,5 @@
 from pathlib import Path
+from zipfile import ZipFile
 
 import altair as alt
 import joblib
@@ -7,6 +8,7 @@ import sklearn
 import streamlit as st
 
 MODEL_PATH = Path(__file__).with_name("churn_model.joblib")
+DIAGNOSTICS_PATH = Path(__file__).with_name("grafik_notebook.zip")
 DATASET_URL = "https://www.kaggle.com/datasets/nabihazahid/e-commerce-customer-insights-and-churn-dataset"
 
 st.set_page_config(page_title="Churn Pelanggan | Grup 8", layout="wide")
@@ -239,12 +241,25 @@ with st.expander("Eksplorasi data dan cara model dilatih"):
         st.altair_chart(country_chart(), width="stretch")
         st.caption("Perbedaan ini bersifat deskriptif. Uji chi-square untuk negara memberi p = 0,058.")
         st.write("Tidak ada nilai kosong atau baris duplikat. 186 harga satuan melewati batas atas IQR dan dipertahankan karena tidak ada bukti salah catat.")
+        st.write("Korelasi Pearson terhadap churn pada lima fitur numerik awal berkisar dari −0,024 sampai 0,037.")
     with method_panel:
         st.subheader("Metode dan batas penggunaan")
         st.write("Untuk tim retensi, proyek menguji apakah data profil dan transaksi dapat membedakan pelanggan dengan status langganan dibatalkan.")
         st.write("Pipeline memakai 12 fitur, one-hot encoding untuk kategori, dan standardisasi numerik. ID, status, nama produk, serta jumlah pembatalan dikeluarkan.")
         st.write("Klasifikasi membandingkan Logistic Regression, KNN, dan Random Forest dengan baseline Dummy. Split stratified 80:20 dan validasi silang 5 fold memisahkan penalaan dari evaluasi uji.")
         st.write("Data sintetis dalam satu snapshot belum mendukung keputusan kampanye nyata. Validasi berikutnya memerlukan tanggal pembatalan dan pengujian pada periode yang lebih baru.")
+
+if DIAGNOSTICS_PATH.is_file():
+    with st.expander("Lihat grafik analisis dari notebook"):
+        diagnostic_tab, eda_tab = st.tabs(["Diagnostik model", "Eksplorasi data"])
+        with ZipFile(DIAGNOSTICS_PATH) as charts:
+            with diagnostic_tab:
+                st.image(charts.read("roc.png"), caption="Perbandingan ROC-AUC latih dan uji serta kurva ROC.")
+                st.image(charts.read("learning-curves.png"), caption="Learning curve dari validasi silang.")
+                st.image(charts.read("permutation-importance.png"), caption="Sensitivitas ROC-AUC saat fitur diacak.")
+            with eda_tab:
+                st.image(charts.read("status.png"), caption="Distribusi kelas asli dan target biner.")
+                st.image(charts.read("correlation.png"), caption="Korelasi Pearson antarfitur numerik dan target.")
 
 st.caption("Alexander Rockford, Celine Claribel, Sutan Rangga")
 
