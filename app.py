@@ -6,42 +6,40 @@ import joblib
 import pandas as pd
 import sklearn
 import streamlit as st
+from workspace import (
+    MAX_BATCH_ROWS, NOTE_LIMIT, QUEUE_STATES, add_to_queue, batch_template, load_queue, prioritize_queue,
+    queue_csv, score_batch, score_profiles,
+)
 
 MODEL_PATH = Path(__file__).with_name("churn_model.joblib")
 DIAGNOSTICS_PATH = Path(__file__).with_name("grafik_notebook.zip")
+CSV_NAME = "E_Commerce_Customer_Insights_and_Churn_Dataset.csv"
 DATASET_URL = "https://www.kaggle.com/datasets/nabihazahid/e-commerce-customer-insights-and-churn-dataset"
 STATUS_COUNTS = {"Aktif": 1204, "Dibatalkan": 493, "Dijeda": 303}
-QUEUE_STATES = ("Baru", "Ditinjau", "Selesai")
-ACCENT = "#137657"
-MUTED_BAR = "#9eafa1"
-STATUS_COLORS = {"Aktif": "#58876f", "Dibatalkan": "#bf6958", "Dijeda": "#b6a264"}
-PAGE_ICONS = {
-    "Ringkasan": "dashboard",
-    "Simulasi": "calculate",
-    "Antrean tinjauan": "fact_check",
-    "Evaluasi model": "query_stats",
-    "Dataset": "database",
-}
+ACCENT = "#5547cc"
+MUTED_BAR = "#aaa5c8"
+STATUS_COLORS = {"Aktif": "#3e8979", "Dibatalkan": "#bc6355", "Dijeda": "#a37b31"}
 PAGE_ICONS = {
     "Ringkasan": "dashboard",
     "Simulasi": "tune",
+    "Skor batch": "upload_file",
     "Antrean tinjauan": "inbox",
+    "Eksplorasi data": "travel_explore",
     "Evaluasi model": "analytics",
-    "Dataset": "database",
 }
 
-st.set_page_config(page_title="Manajemen Churn | Grup 8", layout="wide")
+st.set_page_config(page_title="Churn Studio | Grup 8", page_icon=":material/monitoring:", layout="wide")
 st.html("""
 <style>
 :root {
     color-scheme: light;
-    --ink: #183029;
-    --muted: #536961;
-    --canvas: #f3f6f1;
-    --line: #dce6dc;
-    --leaf: #006447;
+    --ink: #25213d;
+    --muted: #615c77;
+    --canvas: #f5f4fa;
+    --line: #e4e0ee;
+    --accent: #5547cc;
     --clay: #a84334;
-    --forest: #132b23;
+    --sidebar: #211b39;
 }
 .stApp { background: var(--canvas); color: var(--ink); }
 [data-testid="stHeader"], [data-testid="stAppHeader"] { background: transparent; }
@@ -50,18 +48,18 @@ st.html("""
     padding: 3.2rem clamp(1rem, 3.35vw, 3.45rem) 2.2rem;
 }
 [data-testid="stSidebar"] {
-    background: radial-gradient(ellipse at 0 10%, #1d4135 0%, transparent 54%), var(--forest);
+    background: radial-gradient(ellipse at 0 10%, #3a305d 0%, transparent 54%), var(--sidebar);
 }
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: .35rem; }
 [data-testid="stSidebarUserContent"] { padding-inline: 1.1rem; }
 .sidebar-brand { display: flex; align-items: center; gap: .78rem; padding: .15rem 0 1.45rem; }
 .sidebar-mark {
     display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
-    flex-shrink: 0; border-radius: .82rem; background: #d3eaaf; color: #19372a;
-    box-shadow: inset 0 0 0 1px #f5ffe1;
+    flex-shrink: 0; border-radius: .82rem; background: #dbd3ff; color: #35277b;
+    box-shadow: inset 0 0 0 1px #f0ebff;
 }
 .sidebar-brand b { display: block; color: #f5f9f4; font-size: 1.02rem; font-weight: 800; }
-.sidebar-brand small { display: block; color: #b6cbbc; font-size: .73rem; }
+.sidebar-brand small { display: block; color: #cbc2df; font-size: .73rem; }
 .material-glyph {
     font-family: "Material Symbols Rounded";
     font-weight: 400;
@@ -75,7 +73,7 @@ st.html("""
     display: inline-block;
     max-width: 1.3rem;
 }
-.nav-label { padding: 0 .65rem; color: #b4cbbd; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 750; }
+.nav-label { padding: 0 .65rem; color: #cbc2df; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 750; }
 [data-testid="stSidebar"] .st-key-dashboard_page { width: 100%; }
 .st-key-dashboard_page [role="radiogroup"] { gap: .16rem; }
 .st-key-dashboard_page [role="radiogroup"] > div { width: 100%; }
@@ -84,35 +82,27 @@ st.html("""
     border: 1px solid transparent; border-radius: .65rem; padding: .42rem .7rem;
 }
 .st-key-dashboard_page [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none; }
-.st-key-dashboard_page [data-testid="stRadioOption"]:hover { background: #214337; }
+.st-key-dashboard_page [data-testid="stRadioOption"]:hover { background: #372c57; }
 .st-key-dashboard_page [data-testid="stRadioOption"]:has(input:checked) {
-    background: #284a3b; border-color: #395e4d;
+    background: #423371; border-color: #584880;
 }
 .st-key-dashboard_page [data-testid="stRadioOption"]:has(input:focus-visible) {
-    outline: 2px solid #d3eaaf; outline-offset: 2px;
+    outline: 2px solid #dbd3ff; outline-offset: 2px;
 }
 .st-key-dashboard_page [data-testid="stRadioOption"] p {
-    color: #e8f2eb; font-size: .87rem; display: flex; gap: .55rem; align-items: center;
+    color: #f0eafa; font-size: .87rem; display: flex; gap: .55rem; align-items: center;
 }
-.st-key-dashboard_page [data-testid="stRadioOption"]:has(input:checked) p { color: #e5f4cf; font-weight: 800; }
+.st-key-dashboard_page [data-testid="stRadioOption"]:has(input:checked) p { color: #fff; font-weight: 800; }
 .sidebar-context {
-    border-top: 1px solid #385448; color: #b8cbbf;
+    border-top: 1px solid #4d4167; color: #cbc2df;
     margin-top: 1.05rem; padding: .92rem 0 0; font-size: .75rem;
 }
-.sidebar-context strong { color: #edf6eb; display: block; margin-bottom: .15rem; font-size: .78rem; }
+.sidebar-context strong { color: #f0eafa; display: block; margin-bottom: .15rem; font-size: .78rem; }
 .page-heading h1 {
     color: var(--ink); font-size: clamp(1.75rem, 3.8vw, 2.65rem);
     font-weight: 800; letter-spacing: -.052em; margin: 0; padding: 0;
 }
 .page-heading p { color: var(--muted); margin: .3rem 0 0; font-size: .91rem; }
-.st-key-overview_header {
-    border: 1px solid #dbe7d6;
-    border-radius: 1.18rem;
-    padding: clamp(1rem, 2.25vw, 1.65rem);
-    background:
-        radial-gradient(ellipse at 89% 15%, #dcebcf 0%, transparent 54%),
-        linear-gradient(122deg, #fcfefa 0%, #f0f7e9 100%);
-}
 .st-key-overview_header .page-heading p { max-width: 37rem; }
 .st-key-overview_header [data-testid="stColumn"] > div > div { gap: .56rem; }
 .snapshot-label {
@@ -131,7 +121,7 @@ st.html("""
 .kpi-top { display: flex; align-items: center; gap: .55rem; min-height: 1.9rem; }
 .kpi-icon {
     display: grid; place-items: center; width: 1.92rem; height: 1.92rem;
-    flex-shrink: 0; border-radius: .55rem; color: #246045; background: #e9f2e2;
+    flex-shrink: 0; border-radius: .55rem; color: #4e41a6; background: #eeebff;
 }
 .kpi-icon .material-glyph { font-size: 1.08rem; }
 .summary-kpi .kpi-label { color: var(--muted); font-size: .74rem; font-weight: 800; line-height: 1.15; }
@@ -160,7 +150,7 @@ st.html("""
 }
 .st-key-performance, .st-key-distribution { min-height: 21.9rem; }
 .chart-note {
-    border-top: 1px solid #e8eee6; padding-top: .56rem;
+    border-top: 1px solid #ece8f4; padding-top: .56rem;
     color: var(--muted); font-size: .73rem; display: flex; align-items: center; gap: .45rem;
 }
 .baseline-dash { display: inline-block; width: 1.15rem; flex-shrink: 0; border-top: 2px dashed #849184; }
@@ -174,7 +164,7 @@ st.html("""
 .legend-share { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; }
 .queue-empty {
     display: flex; align-items: center; gap: .82rem; min-height: 4rem;
-    background: #f3f7f0; border: 1px solid #e4ede0; border-radius: .75rem; padding: .8rem .94rem;
+    background: #f6f4fc; border: 1px solid var(--line); border-radius: .75rem; padding: .8rem .94rem;
 }
 .queue-empty .kpi-icon { width: 2.25rem; height: 2.25rem; }
 .queue-empty b, .queue-empty small { display: block; }
@@ -185,12 +175,46 @@ st.html("""
 }
 [data-testid="stBaseButton-primary"] { box-shadow: 0 2px 4px #16392a1c; }
 [data-testid="stBaseButton-primary"]:focus-visible, [data-testid="stBaseButton-secondary"]:focus-visible {
-    outline: 2px solid #127a57; outline-offset: 3px;
+    outline: 2px solid var(--accent); outline-offset: 3px;
 }
-.score-track { position: relative; height: 10px; border-radius: 10px; background: #eaf0e8; margin: .85rem 0 .5rem; }
-.score-fill { height: 100%; background: var(--leaf); border-radius: 10px; }
+.score-track { position: relative; height: 10px; border-radius: 10px; background: #ede9fa; margin: .85rem 0 .5rem; }
+.score-fill { height: 100%; background: var(--accent); border-radius: 10px; }
 .score-mark { position: absolute; top: -4px; height: 18px; border-left: 2px solid #475a4d; }
 .score-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .76rem; }
+.st-key-overview_header {
+    position: relative;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 90% 4%, #7666dc 0%, transparent 55%),
+        linear-gradient(118deg, #261f56 0%, #3e327f 100%);
+    border: 1px solid #4a3b94;
+    border-radius: 1.18rem;
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+}
+.st-key-overview_header .page-heading h1 { color: #fff; }
+.st-key-overview_header .page-heading p { color: #e1dcff; }
+.st-key-overview_header .snapshot-label { color: #edeaff; }
+.st-key-overview_header [data-testid="stBaseButton-primary"] {
+    background: #fff; color: #35277b; border-color: #fff;
+}
+.st-key-overview_header [data-testid="stBaseButton-primary"]:hover { background: #ede9ff; }
+.st-key-overview_header [data-testid="stBaseButton-secondary"] {
+    background: #ffffff12; color: #fff; border-color: #d0c7ff91;
+}
+.st-key-overview_header [data-testid="stBaseButton-secondary"]:hover { background: #ffffff29; }
+.st-key-overview_header button:focus-visible { outline-color: #fff; }
+.st-key-batch_input, .st-key-batch_results, .st-key-explorer_filters {
+    background: #fff; border: 1px solid var(--line); border-radius: 1rem;
+    padding: clamp(.96rem, 1.5vw, 1.25rem);
+    box-shadow: 0 2px 7px #251d4808;
+}
+.metric-strip { display: flex; flex-wrap: wrap; gap: .55rem; }
+.metric-pill {
+    display: inline-flex; align-items: center; gap: .45rem;
+    padding: .36rem .68rem; background: #efedf9; color: #423a70;
+    border-radius: 2rem; font-size: .76rem; font-weight: 760;
+}
+.metric-pill strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 780px) {
     .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
     .summary-kpi { padding: .78rem; }
@@ -207,7 +231,7 @@ st.html("""
 """)
 
 if not MODEL_PATH.is_file():
-    st.error("Artefak model belum tersedia. Jalankan notebook terlebih dahulu.")
+    st.error("File model tidak ditemukan. Gunakan folder Streamlit lengkap dari paket proyek.")
     st.stop()
 
 @st.cache_resource
@@ -234,8 +258,8 @@ def chart_theme(chart):
     return chart.configure(
         background="transparent", font="Manrope", padding=2,
     ).configure_view(stroke=None).configure_axis(
-        domain=False, ticks=False, gridColor="#e8eee8", labelColor="#4c6359",
-        titleColor="#4c6359", labelPadding=8, labelFontSize=11, titleFontSize=11,
+        domain=False, ticks=False, gridColor="#ebe8f4", labelColor="#615c77",
+        titleColor="#615c77", labelPadding=8, labelFontSize=11, titleFontSize=11,
     )
 
 
@@ -278,7 +302,7 @@ def confusion_chart(counts):
         tooltip=["Aktual:N", "Prediksi:N", "Jumlah:Q"],
     )
     tiles = base.mark_rect(stroke="#fff", strokeWidth=3, cornerRadius=5).encode(
-        color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#edf4ed", "#126a4d"]), legend=None)
+        color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#f2efff", "#5547cc"]), legend=None)
     )
     labels = base.mark_text(fontSize=21, fontWeight="bold").encode(
         text="Jumlah:Q",
@@ -287,18 +311,13 @@ def confusion_chart(counts):
     return chart_theme((tiles + labels).properties(height=219))
 
 
-def country_chart():
-    countries = pd.DataFrame({
-        "Negara": ["India", "Pakistan", "Jerman", "AS", "Kanada", "Britania Raya"],
-        "Dibatalkan": [95, 93, 88, 75, 72, 70],
-        "Pelanggan": [324, 332, 360, 319, 315, 350],
-    })
-    countries["Proporsi churn"] = countries["Dibatalkan"] / countries["Pelanggan"]
-    chart = alt.Chart(countries).mark_bar(color=ACCENT, cornerRadiusEnd=4, size=18).encode(
-        x=alt.X("Proporsi churn:Q", axis=alt.Axis(format=".0%")),
-        y=alt.Y("Negara:N", sort="-x", title=None),
-        tooltip=["Negara:N", "Dibatalkan:Q", "Pelanggan:Q", alt.Tooltip("Proporsi churn:Q", format=".1%")],
-    ).properties(height=208)
+def cohort_chart(cohorts):
+    chart = alt.Chart(cohorts).mark_bar(color=ACCENT, cornerRadiusEnd=5, size=19).encode(
+        x=alt.X("Proporsi:Q", axis=alt.Axis(format=".0%", values=[0, .25, .5, .75, 1]),
+                scale=alt.Scale(domain=[0, 1]), title="Proporsi dibatalkan"),
+        y=alt.Y("Kelompok:N", sort="-x", title=None, axis=alt.Axis(labelLimit=135)),
+        tooltip=["Kelompok:N", "Dibatalkan:Q", "Pelanggan:Q", alt.Tooltip("Proporsi:Q", format=".1%")],
+    ).properties(height=max(170, len(cohorts) * 30))
     return chart_theme(chart)
 
 
@@ -360,13 +379,21 @@ def queue_table(entries):
     )
 
 
+def metric_strip(items):
+    pills = "".join(f'<span class="metric-pill">{label} <strong>{value}</strong></span>'
+                    for label, value in items)
+    st.html(f'<div class="metric-strip">{pills}</div>')
+
+
 def show_overview(entries):
     with st.container(key="overview_header"):
         intro, action = st.columns([3, 1.25], vertical_alignment="center")
         with intro:
             st.html(f'<div class="snapshot-label">{icon("calendar_today")} Snapshot {reference:%d/%m/%Y}</div>')
-            page_title("Ringkasan churn", "Pantau status pelanggan, bandingkan model, dan tinjau profil simulasi.")
-        action.button("Mulai simulasi", type="primary", on_click=navigate_to, args=("Simulasi",))
+            page_title("Ringkasan churn", "Lihat kondisi pelanggan dan kelola kasus yang perlu ditinjau.")
+        action.button("Mulai simulasi", type="primary", icon=":material/arrow_forward:",
+                      on_click=navigate_to, args=("Simulasi",))
+        action.button("Buka antrean", on_click=navigate_to, args=("Antrean tinjauan",))
     active = sum(entry["Status"] != "Selesai" for entry in entries)
     count = sum(STATUS_COUNTS.values())
     canceled = STATUS_COUNTS["Dibatalkan"]
@@ -403,8 +430,12 @@ def show_overview(entries):
             )
         st.html(f'<ul class="status-legend">{"".join(legend)}</ul>')
     with st.container(key="recent_queue"):
-        panel_title("Antrean terbaru", "Lima profil terakhir yang ditambahkan pada sesi ini")
-        queue_table(list(reversed(entries[-5:])))
+        panel_title("Tinjauan berikutnya", "Kasus terbuka diurutkan berdasarkan skor tertinggi")
+        outstanding = [entry for entry in prioritize_queue(entries) if entry["Status"] != "Selesai"]
+        if entries and not outstanding:
+            st.success("Semua kasus telah selesai ditinjau.")
+        else:
+            queue_table(outstanding[:5])
 
 
 def show_simulation(entries):
@@ -435,23 +466,14 @@ def show_simulation(entries):
             "unit_price": price,
             "quantity": quantity,
             "purchase_frequency": frequency,
-            "total_spend": price * quantity,
             "tenure_days": tenure,
             "days_since_last_purchase": recency,
-            "category_match": int(category == preferred),
             "country": country,
             "gender": gender,
             "preferred_category": preferred,
             "category": category,
         }
-        features = pd.DataFrame([customer], columns=artifact["num"] + artifact["cat"])
-        score = float(artifact["model"].predict_proba(features)[0, 1])
-        st.session_state["prediction"] = {
-            "Negara": country,
-            "Kategori": category,
-            "Skor": score,
-            "Prediksi": "Churn" if round(score, 12) >= threshold else "Tidak churn",
-        }
+        st.session_state["prediction"] = score_profiles(pd.DataFrame([customer]), artifact)[0]
         st.session_state["queued_prediction"] = None
 
     with result_panel, st.container(key="prediction_panel"):
@@ -471,69 +493,161 @@ def show_simulation(entries):
         </div>
         <div class="score-axis"><span>0</span><span>Ambang {threshold:.2f}</span><span>1</span></div>
         """)
-        st.caption("Skor model belum dikalibrasi sebagai probabilitas. Gunakan untuk simulasi akademik.")
+        st.caption("Skor mengurutkan profil untuk latihan tinjauan. Model belum dikalibrasi untuk menaksir peluang churn.")
         profile_id = st.session_state.get("queued_prediction")
         if profile_id is None and st.button("Tambahkan ke antrean", type="primary", width="stretch"):
-            profile_id = f"SIM-{len(entries) + 1:03}"
-            entries.append({"Profil": profile_id, **prediction, "Status": QUEUE_STATES[0]})
-            st.session_state["queued_prediction"] = profile_id
+            try:
+                new_entries = add_to_queue(entries, [prediction])
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                entries.extend(new_entries)
+                profile_id = new_entries[0]["Profil"]
+                st.session_state["queued_prediction"] = profile_id
         if profile_id is not None:
             st.success(f"Profil {profile_id} tersimpan di antrean tinjauan.")
+            st.button("Buka antrean", on_click=navigate_to, args=("Antrean tinjauan",))
+
+
+def show_batch(entries):
+    page_title("Skor batch", "Hitung skor beberapa profil sekaligus, lalu pilih kasus yang masuk antrean.")
+    with st.container(key="batch_input"):
+        size = f"{MAX_BATCH_ROWS:,}".replace(",", ".")
+        panel_title("Unggah profil", f"Gunakan templat untuk menyiapkan hingga {size} profil sintetis.")
+        st.download_button("Unduh template CSV", batch_template(artifact), "template-profil-churn.csv",
+                           "text/csv", on_click="ignore", icon=":material/download:")
+        upload = st.file_uploader("File profil", type="csv",
+                                  help="Masukkan lama berlangganan dan waktu sejak pembelian dalam hari.")
+        submitted = st.button("Hitung skor batch", type="primary", disabled=upload is None)
+        if submitted and upload is not None:
+            st.session_state.pop("batch_results", None)
+            st.session_state.pop("batch_queued", None)
+            try:
+                st.session_state["batch_results"] = score_batch(upload.getvalue(), artifact)
+            except ValueError as exc:
+                st.error(str(exc))
+    predictions = st.session_state.get("batch_results")
+    if not predictions:
+        return
+    marked = [item for item in predictions if item["Prediksi"] == "Churn"]
+    with st.container(key="batch_results"):
+        panel_title("Hasil batch", "Skor teratas ditampilkan terlebih dahulu")
+        metric_strip([("Profil", len(predictions)), ("Prediksi churn", len(marked)),
+                      ("Tidak churn", len(predictions) - len(marked))])
+        results = pd.DataFrame(predictions)
+        results.insert(0, "Profil input", range(1, len(results) + 1))
+        results = results.sort_values("Skor", ascending=False, kind="stable")
+        st.dataframe(results, hide_index=True, width="stretch",
+                     column_config={"Skor": st.column_config.NumberColumn(format="%.3f")})
+        st.download_button("Unduh hasil batch", results.to_csv(index=False), "hasil-skor-churn.csv",
+                           "text/csv", on_click="ignore", icon=":material/download:")
+        if st.session_state.get("batch_queued"):
+            st.success(f"{st.session_state['batch_queued']} profil dari batch ini masuk antrean.")
+            st.button("Buka antrean", on_click=navigate_to, args=("Antrean tinjauan",))
+            return
+        selection = st.radio("Profil yang dimasukkan", ["Prediksi churn saja", "Semua profil"], horizontal=True)
+        candidates = marked if selection == "Prediksi churn saja" else predictions
+        if st.button("Tambahkan batch ke antrean", type="primary", disabled=not candidates):
+            try:
+                new_entries = add_to_queue(entries, candidates)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                entries.extend(new_entries)
+                st.session_state["batch_queued"] = len(new_entries)
+                st.rerun()
+
+
+def show_queue_backup(entries):
+    with st.expander("Cadangkan atau pulihkan antrean"):
+        st.caption("Unduh seluruh antrean untuk melanjutkan pekerjaan pada sesi berikutnya.")
+        st.download_button("Unduh cadangan", queue_csv(entries), "cadangan-antrean.csv",
+                           "text/csv", disabled=not entries, on_click="ignore")
+        backup = st.file_uploader("Unggah cadangan antrean", type="csv", key="queue_file")
+        replace = not entries or st.checkbox("Ganti antrean sesi ini dengan isi cadangan")
+        if st.button("Pulihkan antrean", disabled=backup is None or not replace):
+            try:
+                restored = load_queue(backup.getvalue(), artifact)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                entries[:] = restored
+                st.session_state.pop("queued_prediction", None)
+                st.session_state.pop("batch_queued", None)
+                st.session_state["queue_version"] = st.session_state.get("queue_version", 0) + 1
+                st.session_state["queue_notice"] = f"{len(restored)} profil berhasil dipulihkan."
+                st.rerun()
 
 
 def show_queue(entries):
-    page_title("Antrean tinjauan", "Kelola profil contoh dan status tindak lanjut selama sesi ini.")
-    if not entries:
-        with st.container(key="queue_results"):
+    page_title("Antrean tinjauan", "Tentukan urutan tinjauan, simpan catatan, dan pantau tindak lanjut.")
+    notice = st.session_state.pop("queue_notice", None)
+    if notice:
+        st.success(notice)
+    with st.container(key="queue_results"):
+        if not entries:
             empty_queue()
             st.button("Mulai simulasi", type="primary", on_click=navigate_to, args=("Simulasi",))
-        return
-    records = pd.DataFrame(entries)
-    search_col, filter_col = st.columns([1.5, 1])
-    query = search_col.text_input("Cari ID profil atau negara").strip()
-    status = filter_col.selectbox("Filter status", ["Semua status", *QUEUE_STATES])
-    shown = records
-    if query:
-        matches = shown["Profil"].str.contains(query, case=False, regex=False) | shown["Negara"].str.contains(
-            query, case=False, regex=False,
-        )
-        shown = shown.loc[matches]
-    if status != "Semua status":
-        shown = shown.loc[shown["Status"].eq(status)]
-    if shown.empty:
-        st.info("Tidak ada profil yang cocok dengan filter.")
-    else:
-        st.dataframe(
-            shown, hide_index=True, width="stretch",
-            column_order=["Profil", "Negara", "Kategori", "Skor", "Prediksi", "Status"],
-            column_config={"Skor": st.column_config.NumberColumn(format="%.3f")},
-        )
-        st.download_button(
-            "Ekspor hasil filter ke CSV", shown.to_csv(index=False), "antrean-churn-grup8.csv",
-            "text/csv", on_click="ignore",
-        )
+        else:
+            queue_results(entries)
+    if entries:
+        with st.container(key="queue_update"):
+            panel_title("Perbarui kasus", "Catatan ikut disimpan saat antrean dicadangkan.")
+            selected = st.selectbox("Profil", [entry["Profil"] for entry in prioritize_queue(entries)])
+            entry = next(item for item in entries if item["Profil"] == selected)
+            version = st.session_state.get("queue_version", 0)
+            with st.form(f"review-{selected}-{version}", border=False):
+                next_status = st.selectbox("Status tinjauan", QUEUE_STATES,
+                                           index=QUEUE_STATES.index(entry["Status"]))
+                note = st.text_area("Catatan tinjauan", entry.get("Catatan", ""), max_chars=NOTE_LIMIT)
+                if st.form_submit_button("Simpan tinjauan", type="primary"):
+                    entry.update({"Status": next_status, "Catatan": note.strip()})
+                    st.session_state["queue_notice"] = f"Tinjauan {selected} tersimpan."
+                    st.rerun()
+    show_queue_backup(entries)
 
-    with st.container(key="queue_update"):
-        st.subheader("Perbarui status")
-        id_col, status_col = st.columns(2)
-        selected = id_col.selectbox("Profil", records["Profil"].tolist())
-        entry = next(item for item in entries if item["Profil"] == selected)
-        next_status = status_col.selectbox(
-            "Status tinjauan", QUEUE_STATES, index=QUEUE_STATES.index(entry["Status"]),
-            key=f"status-{selected}",
-        )
-        if st.button("Simpan status", type="primary"):
-            entry["Status"] = next_status
-            st.session_state["status_updated"] = selected
-            st.rerun()
-        updated = st.session_state.pop("status_updated", None)
-        if updated is not None:
-            st.success(f"Status {updated} diperbarui.")
+
+def queue_results(entries):
+    records = pd.DataFrame(prioritize_queue(entries))
+    metric_strip([(state, int(records["Status"].eq(state).sum())) for state in QUEUE_STATES])
+    st.caption("Prioritas tinggi berarti skor mencapai ambang acuan 0,50.")
+    search_col, status_col, priority_col = st.columns([1.45, 1, 1])
+    query = search_col.text_input("Cari ID, negara, atau kategori").strip()
+    status = status_col.selectbox("Filter status", ["Semua status", *QUEUE_STATES])
+    priority = priority_col.selectbox("Prioritas tinjauan", ["Semua prioritas", "Tinggi", "Rutin"])
+    if query:
+        records = records.loc[
+            records[["Profil", "Negara", "Kategori"]].apply(
+                lambda column: column.str.contains(query, case=False, regex=False)
+            ).any(axis=1)
+        ]
+    if status != "Semua status":
+        records = records.loc[records["Status"].eq(status)]
+    if priority != "Semua prioritas":
+        records = records.loc[records["Prioritas"].eq(priority)]
+    st.caption(f"{len(records)} dari {len(entries)} profil · Kasus terbuka ditampilkan lebih dulu.")
+    if records.empty:
+        st.info("Tidak ada profil yang cocok dengan filter.")
+        return
+    st.dataframe(
+        records, hide_index=True, width="stretch",
+        column_order=["Profil", "Prioritas", "Status", "Skor", "Prediksi", "Negara", "Kategori", "Catatan"],
+        column_config={"Skor": st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.3f")},
+    )
+    st.download_button("Ekspor hasil filter", queue_csv(records.to_dict("records")), "antrean-churn.csv",
+                       "text/csv", on_click="ignore")
 
 
 def show_evaluation():
     page_title("Evaluasi model", "Performa Random Forest pada 400 pelanggan uji dan diagnosis overfit.")
     metrics = artifact["test_metrics"]
+    selected = st.radio("Ambang klasifikasi", ["0,50 · Acuan", "0,16 · F1 tertinggi di data latih"],
+                        horizontal=True)
+    default_threshold = selected.startswith("0,50")
+    counts = artifact["test_confusion"] if default_threshold else [[3, 298], [0, 99]]
+    if not default_threshold:
+        (tn, fp), (fn, tp) = counts
+        metrics = {"precision": tp / (tp + fp), "recall": tp / (tp + fn), "f1": 2 * tp / (2 * tp + fp + fn)}
     precision, recall, f1 = st.columns(3)
     precision.metric("Precision", f"{metrics['precision']:.1%}")
     recall.metric("Recall", f"{metrics['recall']:.1%}")
@@ -541,11 +655,13 @@ def show_evaluation():
     matrix, notes = st.columns([1.2, 1], gap="medium")
     with matrix, st.container(key="matrix"):
         st.subheader("Confusion matrix")
-        st.altair_chart(confusion_chart(artifact["test_confusion"]), width="stretch", theme=None)
-        st.caption("Data uji pada ambang 0,50.")
+        st.altair_chart(confusion_chart(counts), width="stretch", theme=None)
+        (_, fp), (fn, tp) = counts
+        st.caption(f"{tp} churn terdeteksi · {fp} salah tandai · {fn} churn terlewat")
     with notes, st.container(key="evaluation_notes"):
         st.subheader("Interpretasi hasil")
-        st.write(f"Interval bootstrap 95% ROC-AUC **{metrics['auc_low']:.3f}–{metrics['auc_high']:.3f}**.")
+        test = artifact["test_metrics"]
+        st.write(f"Interval bootstrap 95% ROC-AUC **{test['auc_low']:.3f}–{test['auc_high']:.3f}**.")
         st.write("KNN dan Random Forest mencapai ROC-AUC latih 1,000, lalu turun menjadi 0,496 dan 0,551 pada uji.")
         st.write("Ambang 0,16 menangkap 99 kasus churn dan menandai 298 pelanggan yang tidak churn. Pada ambang 0,50, model menandai 46 dari 400 pelanggan.")
     if DIAGNOSTICS_PATH.is_file():
@@ -555,35 +671,92 @@ def show_evaluation():
             st.image(charts.read("permutation-importance.png"), caption="Sensitivitas ROC-AUC saat fitur diacak.")
 
 
+@st.cache_data
+def read_cohort_data(path, modification_time):
+    fields = ["country", "category", "preferred_category", "gender", "order_date", "subscription_status"]
+    data = pd.read_csv(path, usecols=fields)
+    data["order_date"] = pd.to_datetime(data["order_date"], format="%m/%d/%Y").dt.date
+    data["cancelled"] = data["subscription_status"].eq("cancelled")
+    return data
+
+
+def show_cohorts():
+    directory = Path(__file__).resolve().parent
+    path = next((folder / CSV_NAME for folder in (directory, directory.parent)
+                 if (folder / CSV_NAME).is_file()), None)
+    if path is None:
+        st.error("Salinan dataset tidak tersedia. Gunakan paket proyek lengkap.")
+        return
+    data = read_cohort_data(path, path.stat().st_mtime_ns)
+    dimensions = {"Negara": "country", "Kategori pesanan": "category",
+                  "Kategori favorit": "preferred_category", "Jenis kelamin": "gender"}
+    first_day, last_day = data["order_date"].min(), data["order_date"].max()
+    with st.container(key="explorer_filters"):
+        regions, products, grouping = st.columns(3)
+        countries = regions.multiselect("Negara", sorted(data["country"].unique()), placeholder="Semua negara")
+        categories = products.multiselect("Kategori pesanan", sorted(data["category"].unique()),
+                                         placeholder="Semua kategori")
+        dimension = grouping.selectbox("Kelompokkan menurut", list(dimensions))
+        dates = st.date_input("Periode pesanan", (first_day, last_day), min_value=first_day, max_value=last_day)
+    if len(dates) != 2:
+        st.info("Pilih tanggal awal dan akhir untuk melihat hasil.")
+        return
+    filtered = data.loc[data["order_date"].between(*dates)]
+    if countries:
+        filtered = filtered.loc[filtered["country"].isin(countries)]
+    if categories:
+        filtered = filtered.loc[filtered["category"].isin(categories)]
+    if filtered.empty:
+        st.info("Tidak ada data dalam kombinasi filter ini.")
+        return
+    cancelled = int(filtered["cancelled"].sum())
+    metric_strip([("Pelanggan", len(filtered)), ("Dibatalkan", cancelled),
+                  ("Proporsi dibatalkan", f"{cancelled / len(filtered):.2%}".replace(".", ","))])
+    cohorts = (filtered.groupby(dimensions[dimension])["cancelled"].agg(Pelanggan="size", Dibatalkan="sum")
+               .reset_index().rename(columns={dimensions[dimension]: "Kelompok"}))
+    cohorts["Proporsi"] = cohorts["Dibatalkan"] / cohorts["Pelanggan"]
+    cohorts = cohorts.sort_values(["Proporsi", "Kelompok"], ascending=[False, True])
+    with st.container(key="country"):
+        panel_title("Perbandingan kelompok", "Proporsi dihitung terhadap jumlah pelanggan dalam setiap kelompok.")
+        st.altair_chart(cohort_chart(cohorts), width="stretch", theme=None)
+        st.dataframe(
+            cohorts, hide_index=True, width="stretch",
+            column_config={"Proporsi": st.column_config.ProgressColumn(min_value=0, max_value=1, format="percent")},
+        )
+        st.download_button("Unduh ringkasan kelompok", cohorts.to_csv(index=False), "segmen-churn.csv",
+                           "text/csv", on_click="ignore", icon=":material/download:")
+    st.caption("Tanggal penyaringan adalah tanggal pesanan. Status langganan menggambarkan snapshot dataset.")
+
+
 def show_dataset():
-    page_title("Dataset dan metode", "E-Commerce Churn Dataset 2025, 2.000 baris dan 17 kolom dari simulasi.")
-    eda, method = st.columns([1.2, 1], gap="medium")
-    with eda, st.container(key="country"):
-        st.subheader("Churn menurut negara")
-        st.altair_chart(country_chart(), width="stretch", theme=None)
-        st.caption("Perbedaan deskriptif. Uji chi-square untuk negara memberi p = 0,058.")
-        st.write("Tidak ada nilai kosong atau baris duplikat. 186 harga satuan melewati batas atas IQR dan dipertahankan karena tidak ada bukti salah catat.")
-        st.write("Korelasi Pearson terhadap churn pada lima fitur numerik awal berkisar dari −0,024 sampai 0,037.")
-    with method, st.container(key="methods"):
+    page_title("Eksplorasi data", "Bandingkan status langganan menurut segmen pelanggan pada data sintetis.")
+    explorer, about = st.tabs(["Penjelajah segmen", "Dataset dan metode"])
+    with explorer:
+        show_cohorts()
+    with about, st.container(key="methods"):
         st.subheader("Tujuan analisis dan metode")
         st.write("Proyek menguji apakah data profil dan transaksi dapat membedakan pelanggan dengan status langganan dibatalkan.")
         st.write("Pipeline memakai 12 fitur, one-hot encoding, dan standardisasi. Klasifikasi membandingkan Logistic Regression, KNN, dan Random Forest terhadap Dummy dengan split stratified 80:20 dan validasi silang 5 fold.")
         st.write("Kaggle juga mencantumkan segmentasi, peramalan penjualan, analisis keranjang belanja, dan demografi sebagai contoh penggunaan.")
+        st.write("Notebook memuat pemeriksaan kualitas data dan uji statistik. Pada data penuh, uji chi-square negara menghasilkan p = 0,058.")
         st.caption("Dataset diperbarui 23 Agustus 2025 (WIB) · Lisensi Apache 2.0")
         st.link_button("Buka sumber Kaggle", DATASET_URL)
-    if DIAGNOSTICS_PATH.is_file():
-        with st.expander("Grafik eksplorasi dari notebook"), ZipFile(DIAGNOSTICS_PATH) as charts:
-            st.image(charts.read("status.png"), caption="Distribusi kelas asli dan target biner.")
-            st.image(charts.read("correlation.png"), caption="Korelasi Pearson antarfitur numerik dan target.")
-    st.caption("Data sintetis ini menggambarkan satu snapshot. Validasi retensi nyata memerlukan tanggal pembatalan dan data dari periode berikutnya.")
+        if DIAGNOSTICS_PATH.is_file():
+            with st.expander("Grafik eksplorasi dari notebook"), ZipFile(DIAGNOSTICS_PATH) as charts:
+                st.image(charts.read("status.png"), caption="Distribusi kelas asli dan target biner.")
+                st.image(charts.read("correlation.png"), caption="Korelasi Pearson antarfitur numerik dan target.")
+        st.caption("Validasi retensi nyata memerlukan tanggal pembatalan dan data dari periode berikutnya.")
 
 
 queue = st.session_state.setdefault("review_queue", [])
+for review in queue:
+    review.setdefault("Prioritas", "Tinggi" if review["Prediksi"] == "Churn" else "Rutin")
+    review.setdefault("Catatan", "")
 with st.sidebar:
     st.html(f"""
     <div class="sidebar-brand">
         <span class="sidebar-mark">{icon("monitoring")}</span>
-        <div><b>Manajemen Churn</b><small>Grup 8 · IS389</small></div>
+        <div><b>Churn Studio</b><small>Grup 8 · IS389</small></div>
     </div>
     """)
     st.html('<div class="nav-label">Analitik pelanggan</div>')
@@ -600,6 +773,8 @@ if page == "Ringkasan":
     show_overview(queue)
 elif page == "Simulasi":
     show_simulation(queue)
+elif page == "Skor batch":
+    show_batch(queue)
 elif page == "Antrean tinjauan":
     show_queue(queue)
 elif page == "Evaluasi model":

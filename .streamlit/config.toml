@@ -1,19 +1,19 @@
 [theme]
 base = "light"
-primaryColor = "#006447"
-backgroundColor = "#f3f6f1"
-secondaryBackgroundColor = "#eaf0e8"
-textColor = "#183029"
-borderColor = "#dce6dc"
-dataframeHeaderBackgroundColor = "#edf3ec"
+primaryColor = "#5547cc"
+backgroundColor = "#f5f4fa"
+secondaryBackgroundColor = "#eeebf7"
+textColor = "#25213d"
+borderColor = "#e4e0ee"
+dataframeHeaderBackgroundColor = "#f0edf8"
 font = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap"
 baseRadius = "0.75rem"
 showWidgetBorder = true
 showSidebarBorder = false
 
 [theme.sidebar]
-primaryColor = "#cce9a7"
-backgroundColor = "#132b23"
-secondaryBackgroundColor = "#224136"
-textColor = "#ebf3ed"
-borderColor = "#345348"
+primaryColor = "#dbd3ff"
+backgroundColor = "#211b39"
+secondaryBackgroundColor = "#423371"
+textColor = "#f0eafa"
+borderColor = "#584880"
