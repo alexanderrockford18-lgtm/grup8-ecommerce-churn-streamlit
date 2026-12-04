@@ -1,3 +1,4 @@
+from html import escape
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -15,9 +16,8 @@ MODEL_PATH = Path(__file__).with_name("churn_model.joblib")
 DIAGNOSTICS_PATH = Path(__file__).with_name("grafik_notebook.zip")
 CSV_NAME = "E_Commerce_Customer_Insights_and_Churn_Dataset.csv"
 DATASET_URL = "https://www.kaggle.com/datasets/nabihazahid/e-commerce-customer-insights-and-churn-dataset"
-STATUS_COUNTS = {"Aktif": 1204, "Dibatalkan": 493, "Dijeda": 303}
+SUBSCRIPTION_STATES = {"active": "Aktif", "cancelled": "Dibatalkan", "paused": "Dijeda"}
 ACCENT = "#5547cc"
-MUTED_BAR = "#aaa5c8"
 STATUS_COLORS = {"Aktif": "#3e8979", "Dibatalkan": "#bc6355", "Dijeda": "#a37b31"}
 PAGE_ICONS = {
     "Ringkasan": "dashboard",
@@ -138,7 +138,7 @@ st.html("""
     font-weight: 800; letter-spacing: -.028em; line-height: 1.32;
 }
 .panel-heading p { color: var(--muted); margin: .28rem 0 0; font-size: .79rem; }
-:is(.st-key-performance, .st-key-distribution, .st-key-recent_queue, .st-key-prediction_panel,
+:is(.st-key-recent_queue, .st-key-prediction_panel,
     .st-key-queue_results, .st-key-queue_update, .st-key-matrix, .st-key-evaluation_notes,
     .st-key-country, .st-key-methods) {
     background: #fff; border: 1px solid var(--line); border-radius: 1rem;
@@ -148,12 +148,36 @@ st.html("""
 [data-testid="stForm"] {
     background: #fff; border-color: var(--line); border-radius: 1rem;
 }
-.st-key-performance, .st-key-distribution { min-height: 21.9rem; }
+.insight-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem; }
+.insight-card {
+    min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 1rem;
+    padding: clamp(1rem, 2vw, 1.45rem); box-shadow: 0 2px 7px #251d4808;
+}
+.insight-card h2 { color: var(--ink); font-size: 1.1rem; margin: 0; padding: 0; font-weight: 800; }
+.insight-card header p { color: var(--muted); font-size: .8rem; margin: .25rem 0 1.05rem; }
+.model-rows { display: grid; gap: .64rem; }
+.model-row { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(3rem, 1.2fr) 3rem; align-items: center; gap: .66rem; }
+.model-label { color: var(--ink); font-weight: 650; font-size: .82rem; overflow-wrap: anywhere; }
+.model-score { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; font-size: .85rem; }
+.model-row:first-child .model-label, .model-row:first-child .model-score { color: #4839ad; font-weight: 850; }
+.model-track { height: .43rem; border-radius: 3rem; background: #edeaf6; position: relative; }
+.model-track::before { content: ""; position: absolute; inset: -.24rem auto -.24rem 50%; border-left: 1px solid #81788f; }
+.model-marker {
+    position: absolute; top: 50%; left: var(--position); transform: translate(-50%, -50%);
+    width: .66rem; height: .66rem; border-radius: 50%; border: 1px solid white; background: #8c82ad;
+}
+.model-row:first-child .model-marker { background: var(--accent); width: .84rem; height: .84rem; }
+.model-guide { margin-top: .85rem; }
+.model-guide::before { content: ""; height: .85rem; border-left: 1px solid #81788f; }
+.subscription-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .55rem; margin: -.2rem 0 .7rem; }
+.subscription-total strong { color: var(--ink); font-size: 1.9rem; font-weight: 850; letter-spacing: -.05em; line-height: 1; }
+.subscription-total span { color: var(--muted); font-size: .8rem; }
+.subscription-strip { display: flex; gap: 3px; height: .85rem; overflow: hidden; border-radius: .45rem; margin-bottom: 1rem; }
+.subscription-strip span { min-width: 0; }
 .chart-note {
     border-top: 1px solid #ece8f4; padding-top: .56rem;
     color: var(--muted); font-size: .73rem; display: flex; align-items: center; gap: .45rem;
 }
-.baseline-dash { display: inline-block; width: 1.15rem; flex-shrink: 0; border-top: 2px dashed #849184; }
 .status-legend { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
 .status-legend li {
     display: grid; grid-template-columns: auto 1fr auto auto; gap: .47rem;
@@ -219,7 +243,7 @@ st.html("""
     .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
     .summary-kpi { padding: .78rem; }
     .st-key-overview_header [data-testid="stButton"] { justify-content: flex-start; }
-    .st-key-performance, .st-key-distribution { min-height: 0; }
+    .insight-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 375px) {
     .summary-kpi { padding-inline: .63rem; }
@@ -263,32 +287,6 @@ def chart_theme(chart):
     )
 
 
-def comparison_chart(rows):
-    comparison = pd.DataFrame(rows).rename(columns={"AUC_Test": "ROC-AUC uji"})
-    comparison["Nilai"] = comparison["ROC-AUC uji"].map(lambda score: f"{score:.3f}".replace(".", ","))
-    models = ["Random Forest", "Dummy (baseline)", "KNN", "Logistic Regression"]
-    base = alt.Chart(comparison).encode(
-        y=alt.Y("Model:N", sort=models, title=None, axis=alt.Axis(labelLimit=128, grid=False)),
-        x=alt.X(
-            "ROC-AUC uji:Q", title=None, scale=alt.Scale(domain=[0, 1]),
-            axis=alt.Axis(values=[0, .25, .5, .75, 1], grid=True,
-                          labelExpr="replace(format(datum.value, '.2f'), '.', ',')"),
-        ),
-        tooltip=["Model:N", alt.Tooltip("Nilai:N", title="ROC-AUC uji")],
-    )
-    bars = base.mark_bar(cornerRadiusEnd=5, size=23).encode(
-        color=alt.condition(alt.datum.Model == "Random Forest", alt.value(ACCENT),
-                            alt.value(MUTED_BAR))
-    )
-    labels = base.mark_text(align="left", dx=8, color="#213d32", fontWeight="bold").encode(
-        text="Nilai:N"
-    )
-    baseline = alt.Chart(pd.DataFrame({"baseline": [0.5]})).mark_rule(
-        strokeDash=[4, 4], color="#4f6c5c", strokeWidth=1.25
-    ).encode(x="baseline:Q")
-    return chart_theme((bars + baseline + labels).properties(height=201))
-
-
 def confusion_chart(counts):
     classes = ["Tidak churn", "Churn"]
     cells = pd.DataFrame([
@@ -319,26 +317,6 @@ def cohort_chart(cohorts):
         tooltip=["Kelompok:N", "Dibatalkan:Q", "Pelanggan:Q", alt.Tooltip("Proporsi:Q", format=".1%")],
     ).properties(height=max(170, len(cohorts) * 30))
     return chart_theme(chart)
-
-
-def status_chart():
-    rows = pd.DataFrame(STATUS_COUNTS.items(), columns=["Status", "Pelanggan"])
-    rows["Bagian"] = rows["Pelanggan"] / rows["Pelanggan"].sum()
-    tone = alt.Scale(domain=list(STATUS_COLORS), range=list(STATUS_COLORS.values()))
-    chart = alt.Chart(rows).mark_arc(
-        innerRadius=52, outerRadius=72, stroke="#fff", strokeWidth=3, cornerRadius=5,
-    ).encode(
-        theta=alt.Theta("Pelanggan:Q", stack=True),
-        color=alt.Color("Status:N", scale=tone, legend=None),
-        order=alt.Order("Pelanggan:Q", sort="descending"),
-        tooltip=["Status:N", alt.Tooltip("Pelanggan:Q", format=",d"),
-                 alt.Tooltip("Bagian:Q", format=".2%")],
-    )
-    canceled_share = STATUS_COUNTS["Dibatalkan"] / sum(STATUS_COUNTS.values())
-    center = alt.Chart(pd.DataFrame({"Bagian": [f"{canceled_share:.2%}".replace(".", ",")]}))
-    amount = center.mark_text(dy=-5, fontSize=22, fontWeight="bold", color="#183029").encode(text="Bagian:N")
-    label = center.mark_text(dy=15, fontSize=11, color="#536961", text="dibatalkan")
-    return chart_theme((chart + amount + label).properties(height=151))
 
 
 def page_title(title, detail):
@@ -385,6 +363,54 @@ def metric_strip(items):
     st.html(f'<div class="metric-strip">{pills}</div>')
 
 
+def overview_insights(status_counts):
+    models = sorted(artifact["comparison"], key=lambda row: row["AUC_Test"], reverse=True)
+    baseline = next(row["AUC_Test"] for row in models if row["Model"] == "Dummy (baseline)")
+    interval = max(0.05, max(abs(row["AUC_Test"] - baseline) for row in models))
+    model_rows = []
+    for row in models:
+        name = escape(row["Model"].replace(" (baseline)", ""))
+        score = row["AUC_Test"]
+        position = 50 + 44 * (score - baseline) / interval
+        value = f"{score:.3f}".replace(".", ",")
+        model_rows.append(f"""
+        <div class="model-row" role="listitem">
+            <span class="model-label">{name}</span>
+            <span class="model-track" aria-hidden="true"><span class="model-marker" style="--position:{position:.2f}%"></span></span>
+            <strong class="model-score">{value}</strong>
+        </div>""")
+    count = sum(status_counts.values())
+    canceled_share = f"{status_counts['Dibatalkan'] / count:.2%}".replace(".", ",")
+    baseline_value = f"{baseline:.3f}".replace(".", ",")
+    stripe = []
+    legend = []
+    for status, total in status_counts.items():
+        color = STATUS_COLORS[status]
+        share = f"{total / count:.2%}".replace(".", ",")
+        formatted_total = f"{total:,}".replace(",", ".")
+        stripe.append(f'<span style="flex:{total};background:{color}"></span>')
+        legend.append(
+            f'<li><span class="legend-swatch" style="background:{color}" aria-hidden="true"></span>'
+            f'<span>{status}</span><span class="legend-count">{formatted_total}</span>'
+            f'<span class="legend-share">{share}</span></li>'
+        )
+    st.html(f"""
+    <div class="insight-grid">
+        <section class="insight-card" aria-labelledby="model-title">
+            <header><h2 id="model-title">Performa model</h2><p>ROC-AUC uji dibandingkan dengan Dummy</p></header>
+            <div class="model-rows" role="list">{"".join(model_rows)}</div>
+            <div class="chart-note model-guide">Garis tengah menunjukkan acuan {baseline_value}</div>
+        </section>
+        <section class="insight-card" aria-labelledby="status-title">
+            <header><h2 id="status-title">Status langganan</h2><p>Distribusi pelanggan dalam dataset</p></header>
+            <p class="subscription-total"><strong>{canceled_share}</strong><span>dibatalkan</span></p>
+            <div class="subscription-strip" aria-hidden="true">{"".join(stripe)}</div>
+            <ul class="status-legend">{"".join(legend)}</ul>
+        </section>
+    </div>
+    """)
+
+
 def show_overview(entries):
     with st.container(key="overview_header"):
         intro, action = st.columns([3, 1.25], vertical_alignment="center")
@@ -395,8 +421,14 @@ def show_overview(entries):
                       on_click=navigate_to, args=("Simulasi",))
         action.button("Buka antrean", on_click=navigate_to, args=("Antrean tinjauan",))
     active = sum(entry["Status"] != "Selesai" for entry in entries)
-    count = sum(STATUS_COUNTS.values())
-    canceled = STATUS_COUNTS["Dibatalkan"]
+    data = cohort_data()
+    if data is None:
+        return
+    status_counts = {
+        label: int(data["subscription_status"].eq(source).sum()) for source, label in SUBSCRIPTION_STATES.items()
+    }
+    count = len(data)
+    canceled = status_counts["Dibatalkan"]
     canceled_share = f"{canceled / count:.2%}".replace(".", ",")
     items = [
         ("group", "Pelanggan", f"{count:,}".replace(",", "."), "Dataset sintetis", ""),
@@ -411,24 +443,7 @@ def show_overview(entries):
         for symbol, title, value, detail, tone in items
     )
     st.html(f'<section class="summary-grid" aria-label="Metrik ringkasan">{cards}</section>')
-    model_panel, distribution_panel = st.columns([1.6, 1], gap="medium")
-    with model_panel, st.container(key="performance"):
-        panel_title("Performa model", "Perbandingan ROC-AUC pada data uji")
-        st.altair_chart(comparison_chart(artifact["comparison"]), width="stretch", theme=None)
-        st.html('<div class="chart-note"><span class="baseline-dash" aria-hidden="true"></span>Baseline acak · 0,50</div>')
-    with distribution_panel, st.container(key="distribution"):
-        panel_title("Status langganan", "Distribusi pelanggan dalam dataset")
-        st.altair_chart(status_chart(), width="stretch", theme=None)
-        legend = []
-        for status, total in STATUS_COUNTS.items():
-            formatted_total = f"{total:,}".replace(",", ".")
-            share = f"{total / count:.2%}".replace(".", ",")
-            legend.append(
-                f'<li><span class="legend-swatch" style="background:{STATUS_COLORS[status]}" aria-hidden="true"></span>'
-                f'<span>{status}</span><span class="legend-count">{formatted_total}</span>'
-                f'<span class="legend-share">{share}</span></li>'
-            )
-        st.html(f'<ul class="status-legend">{"".join(legend)}</ul>')
+    overview_insights(status_counts)
     with st.container(key="recent_queue"):
         panel_title("Tinjauan berikutnya", "Kasus terbuka diurutkan berdasarkan skor tertinggi")
         outstanding = [entry for entry in prioritize_queue(entries) if entry["Status"] != "Selesai"]
@@ -680,14 +695,20 @@ def read_cohort_data(path, modification_time):
     return data
 
 
-def show_cohorts():
+def cohort_data():
     directory = Path(__file__).resolve().parent
     path = next((folder / CSV_NAME for folder in (directory, directory.parent)
                  if (folder / CSV_NAME).is_file()), None)
     if path is None:
         st.error("Salinan dataset tidak tersedia. Gunakan paket proyek lengkap.")
+        return None
+    return read_cohort_data(path, path.stat().st_mtime_ns)
+
+
+def show_cohorts():
+    data = cohort_data()
+    if data is None:
         return
-    data = read_cohort_data(path, path.stat().st_mtime_ns)
     dimensions = {"Negara": "country", "Kategori pesanan": "category",
                   "Kategori favorit": "preferred_category", "Jenis kelamin": "gender"}
     first_day, last_day = data["order_date"].min(), data["order_date"].max()
