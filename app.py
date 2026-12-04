@@ -15,6 +15,20 @@ QUEUE_STATES = ("Baru", "Ditinjau", "Selesai")
 ACCENT = "#137657"
 MUTED_BAR = "#9eafa1"
 STATUS_COLORS = {"Aktif": "#58876f", "Dibatalkan": "#bf6958", "Dijeda": "#b6a264"}
+PAGE_ICONS = {
+    "Ringkasan": "dashboard",
+    "Simulasi": "calculate",
+    "Antrean tinjauan": "fact_check",
+    "Evaluasi model": "query_stats",
+    "Dataset": "database",
+}
+PAGE_ICONS = {
+    "Ringkasan": "dashboard",
+    "Simulasi": "tune",
+    "Antrean tinjauan": "inbox",
+    "Evaluasi model": "analytics",
+    "Dataset": "database",
+}
 
 st.set_page_config(page_title="Manajemen Churn | Grup 8", layout="wide")
 st.html("""
@@ -62,20 +76,25 @@ st.html("""
     max-width: 1.3rem;
 }
 .nav-label { padding: 0 .65rem; color: #b4cbbd; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 750; }
-[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] { gap: .16rem; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label {
+[data-testid="stSidebar"] .st-key-dashboard_page { width: 100%; }
+.st-key-dashboard_page [role="radiogroup"] { gap: .16rem; }
+.st-key-dashboard_page [role="radiogroup"] > div { width: 100%; }
+.st-key-dashboard_page [data-testid="stRadioOption"] {
     position: relative; min-height: 2.75rem; margin: 0; width: 100%;
     border: 1px solid transparent; border-radius: .65rem; padding: .42rem .7rem;
 }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:hover { background: #214337; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
+.st-key-dashboard_page [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none; }
+.st-key-dashboard_page [data-testid="stRadioOption"]:hover { background: #214337; }
+.st-key-dashboard_page [data-testid="stRadioOption"]:has(input:checked) {
     background: #284a3b; border-color: #395e4d;
 }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:focus-visible) {
+.st-key-dashboard_page [data-testid="stRadioOption"]:has(input:focus-visible) {
     outline: 2px solid #d3eaaf; outline-offset: 2px;
 }
-[data-testid="stSidebar"] [data-testid="stRadio"] label p { color: #e8f2eb; font-size: .87rem; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p { color: #e5f4cf; font-weight: 800; }
+.st-key-dashboard_page [data-testid="stRadioOption"] p {
+    color: #e8f2eb; font-size: .87rem; display: flex; gap: .55rem; align-items: center;
+}
+.st-key-dashboard_page [data-testid="stRadioOption"]:has(input:checked) p { color: #e5f4cf; font-weight: 800; }
 .sidebar-context {
     border-top: 1px solid #385448; color: #b8cbbf;
     margin-top: 1.05rem; padding: .92rem 0 0; font-size: .75rem;
@@ -95,12 +114,14 @@ st.html("""
         linear-gradient(122deg, #fcfefa 0%, #f0f7e9 100%);
 }
 .st-key-overview_header .page-heading p { max-width: 37rem; }
+.st-key-overview_header [data-testid="stColumn"] > div > div { gap: .56rem; }
 .snapshot-label {
     display: inline-flex; align-items: center; gap: .38rem; color: #396449;
     font-weight: 800; font-size: .72rem; margin-bottom: .48rem;
 }
 .snapshot-label .material-glyph { font-size: .98rem; }
-.st-key-overview_header [data-testid="stButton"] { display: flex; justify-content: flex-end; }
+.st-key-overview_header [data-testid="stButton"] { display: flex; justify-content: flex-end; width: 100%; }
+.st-key-overview_header [data-testid="stElementContainer"]:has([data-testid="stButton"]) { width: 100%; }
 .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; }
 .summary-kpi {
     min-width: 0; background: #fff; border: 1px solid var(--line);
@@ -137,7 +158,7 @@ st.html("""
 [data-testid="stForm"] {
     background: #fff; border-color: var(--line); border-radius: 1rem;
 }
-.st-key-performance, .st-key-distribution { min-height: 19.8rem; }
+.st-key-performance, .st-key-distribution { min-height: 21.9rem; }
 .chart-note {
     border-top: 1px solid #e8eee6; padding-top: .56rem;
     color: var(--muted); font-size: .73rem; display: flex; align-items: center; gap: .45rem;
@@ -568,7 +589,8 @@ with st.sidebar:
     st.html('<div class="nav-label">Analitik pelanggan</div>')
     page = st.radio(
         "Navigasi dashboard",
-        ["Ringkasan", "Simulasi", "Antrean tinjauan", "Evaluasi model", "Dataset"],
+        PAGE_ICONS,
+        format_func=lambda page_name: f":material/{PAGE_ICONS[page_name]}: {page_name}",
         label_visibility="collapsed",
         key="dashboard_page",
     )
