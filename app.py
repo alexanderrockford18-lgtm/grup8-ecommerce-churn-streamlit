@@ -224,9 +224,9 @@ with st.container(border=True):
         })
         status_chart = alt.Chart(distribution).mark_bar(color="#087563", cornerRadiusEnd=4).encode(
             x=alt.X("Pelanggan:Q", title="Jumlah pelanggan"),
-            y=alt.Y("Status:N", title=None, sort="-x"),
+            y=alt.Y("Status:N", title=None, sort="-x", axis=alt.Axis(labelOverlap=False)),
             tooltip=["Status:N", "Pelanggan:Q"],
-        ).properties(height=115).configure_view(stroke=None)
+        ).properties(height=150).configure_view(stroke=None)
         st.altair_chart(status_chart, width="stretch")
     with use_panel:
         st.markdown("**Fokus proyek:** klasifikasi status langganan pada snapshot.")
