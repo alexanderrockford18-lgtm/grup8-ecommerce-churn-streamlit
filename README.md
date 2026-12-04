@@ -14,10 +14,10 @@ Gunakan Python 3.13. Ekstrak ZIP, lalu buka terminal di folder yang berisi app.p
 Buka http://localhost:8501 untuk menggunakan dashboard.
 
 - **Simulasi** menghitung skor untuk satu profil dan memungkinkan profil ditambahkan ke antrean.
-- **Skor batch** menyediakan templat CSV untuk menghitung skor hingga 2.000 profil sekaligus.
-- **Antrean tinjauan** mengatur prioritas, status, dan catatan untuk hingga 5.000 profil. Gunakan fitur cadangan CSV untuk menyimpan dan memulihkan pekerjaan antarsesi.
-- **Eksplorasi data** membandingkan status langganan per segmen pada dataset sintetis.
-- **Evaluasi model** menampilkan performa pada data uji dan dampak pilihan ambang.
+- **Skor batch** menyediakan profil contoh dan templat CSV untuk menilai hingga 2.000 profil. Pilih nomor profil input yang ingin dimasukkan ke antrean.
+- **Antrean tinjauan** mengatur prioritas, catatan, dan perubahan status beberapa profil sekaligus. Unduh cadangan untuk memulihkan hingga 5.000 profil, serta ekspor riwayat perubahan sesi secara terpisah.
+- **Eksplorasi data** membandingkan segmen dan menampilkan status langganan per bulan atau kuartal pesanan pada dataset sintetis.
+- **Evaluasi model** membandingkan metrik latih, validasi silang, dan uji, serta dampak pilihan ambang.
 
 ## Menjalankan ulang notebook
 
@@ -32,7 +32,7 @@ Notebook memuat teori, EDA, pemodelan, evaluasi, dan kesimpulan. Aplikasi memaka
 ## Menerbitkan di Streamlit Community Cloud
 
 1. Buat atau pilih repository GitHub yang dapat diakses oleh akun Streamlit kelompok.
-2. Tambahkan `app.py`, `workspace.py`, `requirements.txt`, `churn_model.joblib`, `grafik_notebook.zip`, `E_Commerce_Customer_Insights_and_Churn_Dataset.csv`, dan `.streamlit/config.toml` dengan struktur direktori yang sama ke root repository.
+2. Tambahkan `app.py`, `workspace.py`, `insights.py`, `requirements.txt`, `churn_model.joblib`, `grafik_notebook.zip`, `E_Commerce_Customer_Insights_and_Churn_Dataset.csv`, dan `.streamlit/config.toml` dengan struktur direktori yang sama ke root repository.
 3. Di [Streamlit Community Cloud](https://share.streamlit.io/), klik **Create app**, lalu pilih repository, branch, dan app.py sebagai **Main file path**.
 4. Di **Advanced settings**, pilih Python 3.13. Klik **Deploy**.
 5. Uji **Hitung skor** dan buka **Eksplorasi data** dari URL hasil deployment.

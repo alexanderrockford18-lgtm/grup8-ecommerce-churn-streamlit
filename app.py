@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 from zipfile import ZipFile
@@ -7,6 +8,7 @@ import joblib
 import pandas as pd
 import sklearn
 import streamlit as st
+from insights import show_order_trend
 from workspace import (
     MAX_BATCH_ROWS, NOTE_LIMIT, QUEUE_STATES, add_to_queue, batch_template, load_queue, prioritize_queue,
     queue_csv, score_batch, score_profiles,
@@ -239,6 +241,10 @@ st.html("""
     border-radius: 2rem; font-size: .76rem; font-weight: 760;
 }
 .metric-pill strong { font-variant-numeric: tabular-nums; }
+.st-key-order_trend {
+    background: #fff; border: 1px solid var(--line); border-radius: 1rem;
+    padding: clamp(.96rem, 1.5vw, 1.25rem);
+}
 @media (max-width: 780px) {
     .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
     .summary-kpi { padding: .78rem; }
@@ -501,6 +507,7 @@ def show_simulation(entries):
         score_col, label_col = st.columns(2)
         score_col.metric("Skor model", f"{score:.3f}")
         label_col.metric("Kelas prediksi", prediction["Prediksi"])
+        st.caption(f"Profil yang dinilai · {prediction['Negara']} · {prediction['Kategori']}")
         st.html(f"""
         <div class="score-track" role="img" aria-label="Skor {score:.3f} pada skala 0 hingga 1, ambang {threshold:.2f}.">
             <div class="score-fill" style="width:{score:.1%}"></div>
@@ -532,13 +539,16 @@ def show_batch(entries):
         st.download_button("Unduh template CSV", batch_template(artifact), "template-profil-churn.csv",
                            "text/csv", on_click="ignore", icon=":material/download:")
         upload = st.file_uploader("File profil", type="csv",
-                                  help="Masukkan lama berlangganan dan waktu sejak pembelian dalam hari.")
-        submitted = st.button("Hitung skor batch", type="primary", disabled=upload is None)
-        if submitted and upload is not None:
-            st.session_state.pop("batch_results", None)
-            st.session_state.pop("batch_queued", None)
+                                  help="Gunakan UTF-8 dan masukkan durasi dalam hari.",
+                                  on_change=clear_batch_results)
+        submit_col, example_col = st.columns(2)
+        submitted = submit_col.button("Hitung skor batch", type="primary", disabled=upload is None)
+        example = example_col.button("Coba dengan profil contoh",
+                                     disabled=upload is not None or bool(st.session_state.get("batch_results")))
+        if submitted or example:
+            payload = upload.getvalue() if submitted else batch_template(artifact)
             try:
-                st.session_state["batch_results"] = score_batch(upload.getvalue(), artifact)
+                st.session_state["batch_results"] = score_batch(payload, artifact)
             except ValueError as exc:
                 st.error(str(exc))
     predictions = st.session_state.get("batch_results")
@@ -560,8 +570,13 @@ def show_batch(entries):
             st.success(f"{st.session_state['batch_queued']} profil dari batch ini masuk antrean.")
             st.button("Buka antrean", on_click=navigate_to, args=("Antrean tinjauan",))
             return
-        selection = st.radio("Profil yang dimasukkan", ["Prediksi churn saja", "Semua profil"], horizontal=True)
-        candidates = marked if selection == "Prediksi churn saja" else predictions
+        selection = st.radio("Profil yang dimasukkan", ["Prediksi churn saja", "Semua profil", "Pilih profil"],
+                             horizontal=True)
+        if selection == "Pilih profil":
+            profile_numbers = st.multiselect("Nomor profil input", results["Profil input"].tolist())
+            candidates = [predictions[number - 1] for number in profile_numbers]
+        else:
+            candidates = marked if selection == "Prediksi churn saja" else predictions
         if st.button("Tambahkan batch ke antrean", type="primary", disabled=not candidates):
             try:
                 new_entries = add_to_queue(entries, candidates)
@@ -571,6 +586,28 @@ def show_batch(entries):
                 entries.extend(new_entries)
                 st.session_state["batch_queued"] = len(new_entries)
                 st.rerun()
+
+
+def clear_batch_results():
+    st.session_state.pop("batch_results", None)
+    st.session_state.pop("batch_queued", None)
+
+
+def record_review(entry, next_status, note=None):
+    previous = entry["Status"]
+    note_changed = note is not None and note != entry.get("Catatan", "")
+    if previous == next_status and not note_changed:
+        return False
+    entry["Status"] = next_status
+    if note_changed:
+        entry["Catatan"] = note
+    history = st.session_state.setdefault("review_history", [])
+    history.append({
+        "Waktu (UTC)": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "Profil": entry["Profil"], "Dari": previous, "Ke": next_status,
+        "Catatan diubah": "Ya" if note_changed else "—",
+    })
+    return True
 
 
 def show_queue_backup(entries):
@@ -587,6 +624,7 @@ def show_queue_backup(entries):
                 st.error(str(exc))
             else:
                 entries[:] = restored
+                st.session_state.pop("review_history", None)
                 st.session_state.pop("queued_prediction", None)
                 st.session_state.pop("batch_queued", None)
                 st.session_state["queue_version"] = st.session_state.get("queue_version", 0) + 1
@@ -616,9 +654,20 @@ def show_queue(entries):
                                            index=QUEUE_STATES.index(entry["Status"]))
                 note = st.text_area("Catatan tinjauan", entry.get("Catatan", ""), max_chars=NOTE_LIMIT)
                 if st.form_submit_button("Simpan tinjauan", type="primary"):
-                    entry.update({"Status": next_status, "Catatan": note.strip()})
-                    st.session_state["queue_notice"] = f"Tinjauan {selected} tersimpan."
+                    changed = record_review(entry, next_status, note.strip())
+                    st.session_state["queue_notice"] = (
+                        f"Tinjauan {selected} tersimpan." if changed else "Status dan catatan sudah sesuai."
+                    )
                     st.rerun()
+        with st.expander("Riwayat perubahan sesi"):
+            history = st.session_state.get("review_history", [])
+            if history:
+                changes = pd.DataFrame(list(reversed(history)))
+                st.dataframe(changes, hide_index=True, width="stretch")
+                st.download_button("Unduh riwayat perubahan", changes.to_csv(index=False),
+                                   "riwayat-tinjauan.csv", "text/csv", on_click="ignore")
+            else:
+                st.caption("Perubahan status dan catatan akan tercatat di sini.")
     show_queue_backup(entries)
 
 
@@ -651,6 +700,22 @@ def queue_results(entries):
     )
     st.download_button("Ekspor hasil filter", queue_csv(records.to_dict("records")), "antrean-churn.csv",
                        "text/csv", on_click="ignore")
+    with st.expander("Ubah status beberapa profil"):
+        st.caption("Pilih profil dari hasil filter yang sedang tampil.")
+        available = records["Profil"].tolist()
+        version = st.session_state.get("queue_version", 0)
+        with st.form(f"bulk-review-{version}", border=False):
+            selected_profiles = st.multiselect("Profil yang diperbarui", available)
+            next_status = st.selectbox("Status baru untuk profil terpilih", QUEUE_STATES)
+            if st.form_submit_button("Terapkan perubahan"):
+                selected_ids = set(selected_profiles).intersection(available)
+                updated = sum(record_review(entry, next_status) for entry in entries
+                              if entry["Profil"] in selected_ids)
+                if updated:
+                    st.session_state["queue_version"] = version + 1
+                    st.session_state["queue_notice"] = f"Status {updated} profil berhasil diperbarui."
+                    st.rerun()
+                st.info("Pilih profil dengan status yang berbeda dari status baru.")
 
 
 def show_evaluation():
@@ -679,6 +744,16 @@ def show_evaluation():
         st.write(f"Interval bootstrap 95% ROC-AUC **{test['auc_low']:.3f}–{test['auc_high']:.3f}**.")
         st.write("KNN dan Random Forest mencapai ROC-AUC latih 1,000, lalu turun menjadi 0,496 dan 0,551 pada uji.")
         st.write("Ambang 0,16 menangkap 99 kasus churn dan menandai 298 pelanggan yang tidak churn. Pada ambang 0,50, model menandai 46 dari 400 pelanggan.")
+    with st.expander("Bandingkan seluruh model"):
+        labels = {"Model": "Model", "AUC_Train": "ROC-AUC latih", "AUC_CV_tuning": "ROC-AUC validasi silang",
+                  "AUC_Test": "ROC-AUC uji", "AP_Test": "Average precision uji"}
+        comparison = pd.DataFrame(artifact["comparison"])[list(labels)].rename(columns=labels)
+        comparison = comparison.sort_values("ROC-AUC uji", ascending=False)
+        st.dataframe(comparison, hide_index=True, width="stretch", column_config={
+            name: st.column_config.NumberColumn(format="%.3f") for name in list(labels.values())[1:]
+        })
+        st.download_button("Unduh perbandingan model", comparison.to_csv(index=False),
+                           "perbandingan-model-churn.csv", "text/csv", on_click="ignore")
     if DIAGNOSTICS_PATH.is_file():
         with st.expander("Grafik diagnostik dari notebook"), ZipFile(DIAGNOSTICS_PATH) as charts:
             st.image(charts.read("roc.png"), caption="Perbandingan ROC-AUC latih dan uji serta kurva ROC.")
@@ -746,7 +821,7 @@ def show_cohorts():
         )
         st.download_button("Unduh ringkasan kelompok", cohorts.to_csv(index=False), "segmen-churn.csv",
                            "text/csv", on_click="ignore", icon=":material/download:")
-    st.caption("Tanggal penyaringan adalah tanggal pesanan. Status langganan menggambarkan snapshot dataset.")
+    show_order_trend(filtered)
 
 
 def show_dataset():
