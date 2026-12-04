@@ -12,43 +12,176 @@ DIAGNOSTICS_PATH = Path(__file__).with_name("grafik_notebook.zip")
 DATASET_URL = "https://www.kaggle.com/datasets/nabihazahid/e-commerce-customer-insights-and-churn-dataset"
 STATUS_COUNTS = {"Aktif": 1204, "Dibatalkan": 493, "Dijeda": 303}
 QUEUE_STATES = ("Baru", "Ditinjau", "Selesai")
-ACCENT = "#bb4b30"
-MUTED_BAR = "#b3ada5"
+ACCENT = "#137657"
+MUTED_BAR = "#9eafa1"
+STATUS_COLORS = {"Aktif": "#58876f", "Dibatalkan": "#bf6958", "Dijeda": "#b6a264"}
 
 st.set_page_config(page_title="Manajemen Churn | Grup 8", layout="wide")
 st.html("""
 <style>
-:root { color-scheme: light; }
-.stApp { background: #f7f6f3; color: #292824; }
-[data-testid="stHeader"] { background: transparent; }
-[data-testid="stMainBlockContainer"] { max-width: 84rem; padding-top: 2.7rem; }
-[data-testid="stSidebar"] { background: #fff; border-right: 1px solid #e9e5df; }
-[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: .25rem; }
-.sidebar-brand { display: flex; align-items: center; gap: .65rem; padding: .1rem 0 1.15rem; }
-.sidebar-icon { display: grid; place-items: center; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: .45rem; background: #f6e1d8; color: #9b3b24; font-size: .72rem; font-weight: 800; }
-.sidebar-brand b { display: block; color: #252421; font-size: .94rem; }
-.sidebar-brand small { display: block; color: #706961; font-size: .72rem; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label { border-radius: .5rem; padding: .35rem .45rem; margin: .05rem 0; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) { background: #f9ebe5; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p { font-weight: 690; color: #8e321e; }
-.dashboard-hero {
-    padding: .3rem 0 .32rem;
+:root {
+    color-scheme: light;
+    --ink: #183029;
+    --muted: #536961;
+    --canvas: #f3f6f1;
+    --line: #dce6dc;
+    --leaf: #006447;
+    --clay: #a84334;
+    --forest: #132b23;
 }
-.dashboard-hero p { margin: 0; color: #625d55; font-size: .93rem; }
-.dashboard-hero h1 { color: #252421; font-size: clamp(1.75rem, 3.6vw, 2.6rem); letter-spacing: -.047em; margin: 0 0 .3rem; padding: 0; }
-.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
-.summary-kpi { min-width: 0; background: #fff; border: 1px solid #e9e5df; border-radius: .8rem; padding: .8rem .95rem; }
-.summary-kpi span { display: block; font-size: .76rem; color: #625d55; font-weight: 650; }
-.summary-kpi strong { display: block; font-size: clamp(1.3rem, 2.5vw, 1.9rem); letter-spacing: -.04em; margin: .17rem 0; line-height: 1.2; }
-.summary-kpi small { display: block; color: #625d55; font-size: .73rem; }
-.summary-kpi:nth-child(2) strong { color: #a44129; }
-@media (max-width: 720px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } }
-[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlockBorderWrapper"],
-[data-testid="stForm"] { background: #fff; border-color: #e9e5df; border-radius: .8rem; }
-.score-track { position: relative; height: 12px; border-radius: 10px; background: #eee9e2; margin: 1.1rem 0 .55rem; }
-.score-fill { height: 100%; background: #bb4b30; border-radius: 10px; }
-.score-mark { position: absolute; top: -4px; height: 20px; border-left: 2px solid #433c34; }
-.score-axis { display: flex; justify-content: space-between; color: #625d55; font-size: .8rem; }
+.stApp { background: var(--canvas); color: var(--ink); }
+[data-testid="stHeader"], [data-testid="stAppHeader"] { background: transparent; }
+[data-testid="stMainBlockContainer"] {
+    max-width: 88rem;
+    padding: 3.2rem clamp(1rem, 3.35vw, 3.45rem) 2.2rem;
+}
+[data-testid="stSidebar"] {
+    background: radial-gradient(ellipse at 0 10%, #1d4135 0%, transparent 54%), var(--forest);
+}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: .35rem; }
+[data-testid="stSidebarUserContent"] { padding-inline: 1.1rem; }
+.sidebar-brand { display: flex; align-items: center; gap: .78rem; padding: .15rem 0 1.45rem; }
+.sidebar-mark {
+    display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
+    flex-shrink: 0; border-radius: .82rem; background: #d3eaaf; color: #19372a;
+    box-shadow: inset 0 0 0 1px #f5ffe1;
+}
+.sidebar-brand b { display: block; color: #f5f9f4; font-size: 1.02rem; font-weight: 800; }
+.sidebar-brand small { display: block; color: #b6cbbc; font-size: .73rem; }
+.material-glyph {
+    font-family: "Material Symbols Rounded";
+    font-weight: 400;
+    font-style: normal;
+    font-size: 1.28rem;
+    line-height: 1;
+    font-feature-settings: "liga";
+    -webkit-font-feature-settings: "liga";
+    white-space: nowrap;
+    overflow: hidden;
+    display: inline-block;
+    max-width: 1.3rem;
+}
+.nav-label { padding: 0 .65rem; color: #b4cbbd; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 750; }
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] { gap: .16rem; }
+[data-testid="stSidebar"] [data-testid="stRadio"] label {
+    position: relative; min-height: 2.75rem; margin: 0; width: 100%;
+    border: 1px solid transparent; border-radius: .65rem; padding: .42rem .7rem;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:hover { background: #214337; }
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
+    background: #284a3b; border-color: #395e4d;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:focus-visible) {
+    outline: 2px solid #d3eaaf; outline-offset: 2px;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label p { color: #e8f2eb; font-size: .87rem; }
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p { color: #e5f4cf; font-weight: 800; }
+.sidebar-context {
+    border-top: 1px solid #385448; color: #b8cbbf;
+    margin-top: 1.05rem; padding: .92rem 0 0; font-size: .75rem;
+}
+.sidebar-context strong { color: #edf6eb; display: block; margin-bottom: .15rem; font-size: .78rem; }
+.page-heading h1 {
+    color: var(--ink); font-size: clamp(1.75rem, 3.8vw, 2.65rem);
+    font-weight: 800; letter-spacing: -.052em; margin: 0; padding: 0;
+}
+.page-heading p { color: var(--muted); margin: .3rem 0 0; font-size: .91rem; }
+.st-key-overview_header {
+    border: 1px solid #dbe7d6;
+    border-radius: 1.18rem;
+    padding: clamp(1rem, 2.25vw, 1.65rem);
+    background:
+        radial-gradient(ellipse at 89% 15%, #dcebcf 0%, transparent 54%),
+        linear-gradient(122deg, #fcfefa 0%, #f0f7e9 100%);
+}
+.st-key-overview_header .page-heading p { max-width: 37rem; }
+.snapshot-label {
+    display: inline-flex; align-items: center; gap: .38rem; color: #396449;
+    font-weight: 800; font-size: .72rem; margin-bottom: .48rem;
+}
+.snapshot-label .material-glyph { font-size: .98rem; }
+.st-key-overview_header [data-testid="stButton"] { display: flex; justify-content: flex-end; }
+.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; }
+.summary-kpi {
+    min-width: 0; background: #fff; border: 1px solid var(--line);
+    border-radius: .95rem; padding: .9rem 1rem .88rem;
+    box-shadow: 0 2px 5px #1d3b2607;
+}
+.kpi-top { display: flex; align-items: center; gap: .55rem; min-height: 1.9rem; }
+.kpi-icon {
+    display: grid; place-items: center; width: 1.92rem; height: 1.92rem;
+    flex-shrink: 0; border-radius: .55rem; color: #246045; background: #e9f2e2;
+}
+.kpi-icon .material-glyph { font-size: 1.08rem; }
+.summary-kpi .kpi-label { color: var(--muted); font-size: .74rem; font-weight: 800; line-height: 1.15; }
+.summary-kpi strong {
+    display: block; color: var(--ink); font-size: clamp(1.68rem, 3vw, 2.25rem);
+    font-variant-numeric: tabular-nums; letter-spacing: -.055em; margin: .47rem 0 .15rem;
+    line-height: 1;
+}
+.summary-kpi small { display: block; color: var(--muted); font-size: .71rem; margin-top: .3rem; }
+.summary-kpi.kpi-warm .kpi-icon { background: #f8ebe6; color: #9a3c2d; }
+.summary-kpi.kpi-warm strong { color: var(--clay); }
+.panel-heading h2, .stMain h3 {
+    margin: 0; padding: 0; color: var(--ink); font-size: 1.13rem;
+    font-weight: 800; letter-spacing: -.028em; line-height: 1.32;
+}
+.panel-heading p { color: var(--muted); margin: .28rem 0 0; font-size: .79rem; }
+:is(.st-key-performance, .st-key-distribution, .st-key-recent_queue, .st-key-prediction_panel,
+    .st-key-queue_results, .st-key-queue_update, .st-key-matrix, .st-key-evaluation_notes,
+    .st-key-country, .st-key-methods) {
+    background: #fff; border: 1px solid var(--line); border-radius: 1rem;
+    padding: clamp(.96rem, 1.5vw, 1.25rem);
+    box-shadow: 0 2px 7px #1d3b2608;
+}
+[data-testid="stForm"] {
+    background: #fff; border-color: var(--line); border-radius: 1rem;
+}
+.st-key-performance, .st-key-distribution { min-height: 19.8rem; }
+.chart-note {
+    border-top: 1px solid #e8eee6; padding-top: .56rem;
+    color: var(--muted); font-size: .73rem; display: flex; align-items: center; gap: .45rem;
+}
+.baseline-dash { display: inline-block; width: 1.15rem; flex-shrink: 0; border-top: 2px dashed #849184; }
+.status-legend { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.status-legend li {
+    display: grid; grid-template-columns: auto 1fr auto auto; gap: .47rem;
+    align-items: center; color: var(--muted); font-size: .76rem;
+}
+.legend-swatch { width: .61rem; height: .61rem; border-radius: .22rem; }
+.legend-count { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+.legend-share { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; }
+.queue-empty {
+    display: flex; align-items: center; gap: .82rem; min-height: 4rem;
+    background: #f3f7f0; border: 1px solid #e4ede0; border-radius: .75rem; padding: .8rem .94rem;
+}
+.queue-empty .kpi-icon { width: 2.25rem; height: 2.25rem; }
+.queue-empty b, .queue-empty small { display: block; }
+.queue-empty b { color: var(--ink); font-size: .82rem; margin-bottom: .12rem; }
+.queue-empty small { color: var(--muted); font-size: .77rem; }
+[data-testid="stButton"] button, [data-testid="stFormSubmitButton"] button {
+    font-weight: 790; border-radius: .7rem;
+}
+[data-testid="stBaseButton-primary"] { box-shadow: 0 2px 4px #16392a1c; }
+[data-testid="stBaseButton-primary"]:focus-visible, [data-testid="stBaseButton-secondary"]:focus-visible {
+    outline: 2px solid #127a57; outline-offset: 3px;
+}
+.score-track { position: relative; height: 10px; border-radius: 10px; background: #eaf0e8; margin: .85rem 0 .5rem; }
+.score-fill { height: 100%; background: var(--leaf); border-radius: 10px; }
+.score-mark { position: absolute; top: -4px; height: 18px; border-left: 2px solid #475a4d; }
+.score-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .76rem; }
+@media (max-width: 780px) {
+    .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+    .summary-kpi { padding: .78rem; }
+    .st-key-overview_header [data-testid="stButton"] { justify-content: flex-start; }
+    .st-key-performance, .st-key-distribution { min-height: 0; }
+}
+@media (max-width: 375px) {
+    .summary-kpi { padding-inline: .63rem; }
+    .kpi-top { gap: .35rem; }
+    .summary-kpi strong { font-size: 1.5rem; }
+    .summary-kpi small { font-size: .68rem; overflow-wrap: anywhere; }
+}
 </style>
 """)
 
@@ -76,25 +209,39 @@ def number(label, feature, integer):
     return st.number_input(label, min_value=low, max_value=high, value=default,
                            step=1 if integer else 0.01, key=feature)
 
+def chart_theme(chart):
+    return chart.configure(
+        background="transparent", font="Manrope", padding=2,
+    ).configure_view(stroke=None).configure_axis(
+        domain=False, ticks=False, gridColor="#e8eee8", labelColor="#4c6359",
+        titleColor="#4c6359", labelPadding=8, labelFontSize=11, titleFontSize=11,
+    )
+
+
 def comparison_chart(rows):
     comparison = pd.DataFrame(rows).rename(columns={"AUC_Test": "ROC-AUC uji"})
+    comparison["Nilai"] = comparison["ROC-AUC uji"].map(lambda score: f"{score:.3f}".replace(".", ","))
     models = ["Random Forest", "Dummy (baseline)", "KNN", "Logistic Regression"]
     base = alt.Chart(comparison).encode(
-        y=alt.Y("Model:N", sort=models, title=None, axis=alt.Axis(labelLimit=150)),
-        x=alt.X("ROC-AUC uji:Q", title="ROC-AUC uji", scale=alt.Scale(domain=[0, 1])),
-        tooltip=["Model:N", alt.Tooltip("ROC-AUC uji:Q", format=".3f")],
+        y=alt.Y("Model:N", sort=models, title=None, axis=alt.Axis(labelLimit=128, grid=False)),
+        x=alt.X(
+            "ROC-AUC uji:Q", title=None, scale=alt.Scale(domain=[0, 1]),
+            axis=alt.Axis(values=[0, .25, .5, .75, 1], grid=True,
+                          labelExpr="replace(format(datum.value, '.2f'), '.', ',')"),
+        ),
+        tooltip=["Model:N", alt.Tooltip("Nilai:N", title="ROC-AUC uji")],
     )
-    bars = base.mark_bar(cornerRadiusEnd=4, size=23).encode(
+    bars = base.mark_bar(cornerRadiusEnd=5, size=23).encode(
         color=alt.condition(alt.datum.Model == "Random Forest", alt.value(ACCENT),
                             alt.value(MUTED_BAR))
     )
-    labels = base.mark_text(align="left", dx=7, color="#3d3833", fontWeight="bold").encode(
-        text=alt.Text("ROC-AUC uji:Q", format=".3f")
+    labels = base.mark_text(align="left", dx=8, color="#213d32", fontWeight="bold").encode(
+        text="Nilai:N"
     )
     baseline = alt.Chart(pd.DataFrame({"baseline": [0.5]})).mark_rule(
-        strokeDash=[5, 4], color="#5d544a", strokeWidth=1.5
+        strokeDash=[4, 4], color="#4f6c5c", strokeWidth=1.25
     ).encode(x="baseline:Q")
-    return (bars + baseline + labels).properties(height=208).configure_view(stroke=None)
+    return chart_theme((bars + baseline + labels).properties(height=201))
 
 
 def confusion_chart(counts):
@@ -110,13 +257,13 @@ def confusion_chart(counts):
         tooltip=["Aktual:N", "Prediksi:N", "Jumlah:Q"],
     )
     tiles = base.mark_rect(stroke="#fff", strokeWidth=3, cornerRadius=5).encode(
-        color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#f9ede6", "#a7432a"]), legend=None)
+        color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#edf4ed", "#126a4d"]), legend=None)
     )
     labels = base.mark_text(fontSize=21, fontWeight="bold").encode(
         text="Jumlah:Q",
-        color=alt.condition(alt.datum.Jumlah > 140, alt.value("#ffffff"), alt.value("#38322d")),
+        color=alt.condition(alt.datum.Jumlah > 140, alt.value("#ffffff"), alt.value("#183029")),
     )
-    return (tiles + labels).properties(height=190).configure_view(stroke=None)
+    return chart_theme((tiles + labels).properties(height=219))
 
 
 def country_chart():
@@ -126,39 +273,63 @@ def country_chart():
         "Pelanggan": [324, 332, 360, 319, 315, 350],
     })
     countries["Proporsi churn"] = countries["Dibatalkan"] / countries["Pelanggan"]
-    return alt.Chart(countries).mark_bar(color=ACCENT, cornerRadiusEnd=4, size=18).encode(
+    chart = alt.Chart(countries).mark_bar(color=ACCENT, cornerRadiusEnd=4, size=18).encode(
         x=alt.X("Proporsi churn:Q", axis=alt.Axis(format=".0%")),
         y=alt.Y("Negara:N", sort="-x", title=None),
         tooltip=["Negara:N", "Dibatalkan:Q", "Pelanggan:Q", alt.Tooltip("Proporsi churn:Q", format=".1%")],
-    ).properties(height=190).configure_view(stroke=None)
+    ).properties(height=208)
+    return chart_theme(chart)
 
 
 def status_chart():
     rows = pd.DataFrame(STATUS_COUNTS.items(), columns=["Status", "Pelanggan"])
     rows["Bagian"] = rows["Pelanggan"] / rows["Pelanggan"].sum()
-    tone = alt.Scale(domain=list(STATUS_COUNTS), range=["#a7aaa2", ACCENT, "#eac7b7"])
-    chart = alt.Chart(rows).mark_arc(innerRadius=52, outerRadius=82, stroke="#fff", strokeWidth=3).encode(
+    tone = alt.Scale(domain=list(STATUS_COLORS), range=list(STATUS_COLORS.values()))
+    chart = alt.Chart(rows).mark_arc(
+        innerRadius=52, outerRadius=72, stroke="#fff", strokeWidth=3, cornerRadius=5,
+    ).encode(
         theta=alt.Theta("Pelanggan:Q", stack=True),
         color=alt.Color("Status:N", scale=tone, legend=None),
         order=alt.Order("Pelanggan:Q", sort="descending"),
         tooltip=["Status:N", alt.Tooltip("Pelanggan:Q", format=",d"),
                  alt.Tooltip("Bagian:Q", format=".2%")],
     )
-    center = alt.Chart(pd.DataFrame({"Jumlah": [rows["Pelanggan"].sum()]})).mark_text(
-        fontSize=22, fontWeight="bold", color="#292824",
-    ).encode(text=alt.Text("Jumlah:Q", format=",d"))
-    return (chart + center).properties(height=201).configure_view(stroke=None)
+    canceled_share = STATUS_COUNTS["Dibatalkan"] / sum(STATUS_COUNTS.values())
+    center = alt.Chart(pd.DataFrame({"Bagian": [f"{canceled_share:.2%}".replace(".", ",")]}))
+    amount = center.mark_text(dy=-5, fontSize=22, fontWeight="bold", color="#183029").encode(text="Bagian:N")
+    label = center.mark_text(dy=15, fontSize=11, color="#536961", text="dibatalkan")
+    return chart_theme((chart + amount + label).properties(height=151))
 
 
 def page_title(title, detail):
+    st.html(f'<header class="page-heading"><h1>{title}</h1><p>{detail}</p></header>')
+
+
+def panel_title(title, detail):
+    st.html(f'<header class="panel-heading"><h2>{title}</h2><p>{detail}</p></header>')
+
+
+def icon(name):
+    return f'<span class="material-glyph" aria-hidden="true">{name}</span>'
+
+
+def navigate_to(page_name):
+    st.session_state["dashboard_page"] = page_name
+
+
+def empty_queue():
     st.html(f"""
-    <header class="dashboard-hero"><h1>{title}</h1><p>{detail}</p></header>
+    <div class="queue-empty">
+        <span class="kpi-icon">{icon("inbox")}</span>
+        <div><b>Antrean masih kosong</b>
+        <small>Profil yang ditambahkan dari Simulasi akan muncul di sini.</small></div>
+    </div>
     """)
 
 
 def queue_table(entries):
     if not entries:
-        st.info("Antrean masih kosong. Buka Simulasi untuk menghitung skor dan menambahkan profil.")
+        empty_queue()
         return
     st.dataframe(
         pd.DataFrame(entries)[["Profil", "Negara", "Skor", "Prediksi", "Status"]],
@@ -169,31 +340,49 @@ def queue_table(entries):
 
 
 def show_overview(entries):
-    page_title("Ringkasan churn", "Data sintetis e-commerce, evaluasi model, dan pemantauan antrean tinjauan.")
+    with st.container(key="overview_header"):
+        intro, action = st.columns([3, 1.25], vertical_alignment="center")
+        with intro:
+            st.html(f'<div class="snapshot-label">{icon("calendar_today")} Snapshot {reference:%d/%m/%Y}</div>')
+            page_title("Ringkasan churn", "Pantau status pelanggan, bandingkan model, dan tinjau profil simulasi.")
+        action.button("Mulai simulasi", type="primary", on_click=navigate_to, args=("Simulasi",))
     active = sum(entry["Status"] != "Selesai" for entry in entries)
     count = sum(STATUS_COUNTS.values())
+    canceled = STATUS_COUNTS["Dibatalkan"]
+    canceled_share = f"{canceled / count:.2%}".replace(".", ",")
     items = [
-        ("Pelanggan", f"{count:,}".replace(",", "."), "Dataset sintetis"),
-        ("Status dibatalkan", str(STATUS_COUNTS["Dibatalkan"]), "24,65% dari dataset"),
-        ("ROC-AUC uji", f"{artifact['test_auc']:.3f}".replace(".", ","), artifact["model_name"]),
-        ("Antrean aktif", str(active), "Profil contoh di sesi ini"),
+        ("group", "Pelanggan", f"{count:,}".replace(",", "."), "Dataset sintetis", ""),
+        ("person_off", "Dibatalkan", str(canceled), f"{canceled_share} dari dataset", " kpi-warm"),
+        ("monitoring", "ROC-AUC uji", f"{artifact['test_auc']:.3f}".replace(".", ","), artifact["model_name"], ""),
+        ("playlist_add_check", "Antrean aktif", str(active), "Profil contoh di sesi ini", ""),
     ]
     cards = "".join(
-        f'<div class="summary-kpi"><span>{title}</span><strong>{value}</strong><small>{detail}</small></div>'
-        for title, value, detail in items
+        f'<div class="summary-kpi{tone}"><div class="kpi-top">'
+        f'<span class="kpi-icon">{icon(symbol)}</span><span class="kpi-label">{title}</span></div>'
+        f'<strong>{value}</strong><small>{detail}</small></div>'
+        for symbol, title, value, detail, tone in items
     )
     st.html(f'<section class="summary-grid" aria-label="Metrik ringkasan">{cards}</section>')
     model_panel, distribution_panel = st.columns([1.6, 1], gap="medium")
-    with model_panel, st.container(border=True):
-        st.subheader("Perbandingan ROC-AUC uji")
-        st.altair_chart(comparison_chart(artifact["comparison"]), width="stretch")
-        st.caption("Garis putus-putus menandai baseline 0,50.")
-    with distribution_panel, st.container(border=True):
-        st.subheader("Status langganan")
-        st.altair_chart(status_chart(), width="stretch")
-        st.caption("Aktif 1.204 · Dibatalkan 493 · Dijeda 303")
-    with st.container(border=True):
-        st.subheader("Antrean terbaru")
+    with model_panel, st.container(key="performance"):
+        panel_title("Performa model", "Perbandingan ROC-AUC pada data uji")
+        st.altair_chart(comparison_chart(artifact["comparison"]), width="stretch", theme=None)
+        st.html('<div class="chart-note"><span class="baseline-dash" aria-hidden="true"></span>Baseline acak · 0,50</div>')
+    with distribution_panel, st.container(key="distribution"):
+        panel_title("Status langganan", "Distribusi pelanggan dalam dataset")
+        st.altair_chart(status_chart(), width="stretch", theme=None)
+        legend = []
+        for status, total in STATUS_COUNTS.items():
+            formatted_total = f"{total:,}".replace(",", ".")
+            share = f"{total / count:.2%}".replace(".", ",")
+            legend.append(
+                f'<li><span class="legend-swatch" style="background:{STATUS_COLORS[status]}" aria-hidden="true"></span>'
+                f'<span>{status}</span><span class="legend-count">{formatted_total}</span>'
+                f'<span class="legend-share">{share}</span></li>'
+            )
+        st.html(f'<ul class="status-legend">{"".join(legend)}</ul>')
+    with st.container(key="recent_queue"):
+        panel_title("Antrean terbaru", "Lima profil terakhir yang ditambahkan pada sesi ini")
         queue_table(list(reversed(entries[-5:])))
 
 
@@ -244,7 +433,7 @@ def show_simulation(entries):
         }
         st.session_state["queued_prediction"] = None
 
-    with result_panel, st.container(border=True):
+    with result_panel, st.container(key="prediction_panel"):
         st.subheader("Hasil prediksi")
         prediction = st.session_state.get("prediction")
         if prediction is None:
@@ -274,7 +463,9 @@ def show_simulation(entries):
 def show_queue(entries):
     page_title("Antrean tinjauan", "Kelola profil contoh dan status tindak lanjut selama sesi ini.")
     if not entries:
-        queue_table(entries)
+        with st.container(key="queue_results"):
+            empty_queue()
+            st.button("Mulai simulasi", type="primary", on_click=navigate_to, args=("Simulasi",))
         return
     records = pd.DataFrame(entries)
     search_col, filter_col = st.columns([1.5, 1])
@@ -301,7 +492,7 @@ def show_queue(entries):
             "text/csv", on_click="ignore",
         )
 
-    with st.container(border=True):
+    with st.container(key="queue_update"):
         st.subheader("Perbarui status")
         id_col, status_col = st.columns(2)
         selected = id_col.selectbox("Profil", records["Profil"].tolist())
@@ -327,11 +518,11 @@ def show_evaluation():
     recall.metric("Recall", f"{metrics['recall']:.1%}")
     f1.metric("F1", f"{metrics['f1']:.3f}")
     matrix, notes = st.columns([1.2, 1], gap="medium")
-    with matrix, st.container(border=True):
+    with matrix, st.container(key="matrix"):
         st.subheader("Confusion matrix")
-        st.altair_chart(confusion_chart(artifact["test_confusion"]), width="stretch")
+        st.altair_chart(confusion_chart(artifact["test_confusion"]), width="stretch", theme=None)
         st.caption("Data uji pada ambang 0,50.")
-    with notes, st.container(border=True):
+    with notes, st.container(key="evaluation_notes"):
         st.subheader("Interpretasi hasil")
         st.write(f"Interval bootstrap 95% ROC-AUC **{metrics['auc_low']:.3f}–{metrics['auc_high']:.3f}**.")
         st.write("KNN dan Random Forest mencapai ROC-AUC latih 1,000, lalu turun menjadi 0,496 dan 0,551 pada uji.")
@@ -346,13 +537,13 @@ def show_evaluation():
 def show_dataset():
     page_title("Dataset dan metode", "E-Commerce Churn Dataset 2025, 2.000 baris dan 17 kolom dari simulasi.")
     eda, method = st.columns([1.2, 1], gap="medium")
-    with eda, st.container(border=True):
+    with eda, st.container(key="country"):
         st.subheader("Churn menurut negara")
-        st.altair_chart(country_chart(), width="stretch")
+        st.altair_chart(country_chart(), width="stretch", theme=None)
         st.caption("Perbedaan deskriptif. Uji chi-square untuk negara memberi p = 0,058.")
         st.write("Tidak ada nilai kosong atau baris duplikat. 186 harga satuan melewati batas atas IQR dan dipertahankan karena tidak ada bukti salah catat.")
         st.write("Korelasi Pearson terhadap churn pada lima fitur numerik awal berkisar dari −0,024 sampai 0,037.")
-    with method, st.container(border=True):
+    with method, st.container(key="methods"):
         st.subheader("Tujuan analisis dan metode")
         st.write("Proyek menguji apakah data profil dan transaksi dapat membedakan pelanggan dengan status langganan dibatalkan.")
         st.write("Pipeline memakai 12 fitur, one-hot encoding, dan standardisasi. Klasifikasi membandingkan Logistic Regression, KNN, dan Random Forest terhadap Dummy dengan split stratified 80:20 dan validasi silang 5 fold.")
@@ -368,19 +559,20 @@ def show_dataset():
 
 queue = st.session_state.setdefault("review_queue", [])
 with st.sidebar:
-    st.html("""
+    st.html(f"""
     <div class="sidebar-brand">
-        <span class="sidebar-icon" aria-hidden="true">G8</span>
-        <div><b>Manajemen Churn</b><small>IS389 Data Analysis</small></div>
+        <span class="sidebar-mark">{icon("monitoring")}</span>
+        <div><b>Manajemen Churn</b><small>Grup 8 · IS389</small></div>
     </div>
     """)
+    st.html('<div class="nav-label">Analitik pelanggan</div>')
     page = st.radio(
         "Navigasi dashboard",
         ["Ringkasan", "Simulasi", "Antrean tinjauan", "Evaluasi model", "Dataset"],
         label_visibility="collapsed",
+        key="dashboard_page",
     )
-    st.divider()
-    st.caption("Demo akademik · Grup 8")
+    st.html('<div class="sidebar-context"><strong>Demo akademik</strong>Data e-commerce sintetis</div>')
 
 if page == "Ringkasan":
     show_overview(queue)
